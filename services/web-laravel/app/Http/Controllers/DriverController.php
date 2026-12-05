@@ -1,0 +1,232 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\ServiceClients;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class DriverController
+{
+    public function __construct(private readonly ServiceClients $clients) {}
+
+    /** Panel del Chofer: disponibilidad (CU-10), vehículo (CU-09), solicitudes (CU-11), viaje activo y GPS WSS (CU-12/13) */
+    public function dashboard(): View
+    {
+        $profile = ['user' => session('user'), 'driver_profile' => session('driver_profile'), 'vehicle' => session('vehicle')];
+        $activeTrip = null;
+        $availableTrips = [];
+        $history = [];
+
+        try {
+            $meResp = $this->clients->node()->get('/api/auth/me');
+            if ($meResp->successful()) {
+                $profile = $meResp->json();
+                session([
+                    'user' => $profile['user'],
+                    'driver_profile' => $profile['driver_profile'] ?? null,
+                    'vehicle' => $profile['vehicle'] ?? null,
+                ]);
+            }
+
+            $activeResp = $this->clients->node()->get('/api/trips/active/current');
+            if ($activeResp->successful()) {
+                $activeTrip = $activeResp->json('trip');
+            }
+
+            if (!$activeTrip && ($profile['driver_profile']['approval_status'] ?? '') === 'approved') {
+                $availResp = $this->clients->node()->get('/api/trips/available');
+                if ($availResp->successful()) {
+                    $availableTrips = $availResp->json('trips', []);
+                }
+            }
+
+            $histResp = $this->clients->node()->get('/api/trips/history?limit=15');
+            if ($histResp->successful()) {
+                $history = $histResp->json('trips', []);
+            }
+        } catch (\Throwable) {
+            // renderizar con lo disponible
+        }
+
+        return view('driver.dashboard', [
+            'user' => $profile['user'],
+            'driverProfile' => $profile['driver_profile'] ?? null,
+            'vehicle' => $profile['vehicle'] ?? null,
+            'activeTrip' => $activeTrip,
+            'availableTrips' => $availableTrips,
+            'history' => $history,
+            'socketToken' => $this->clients->fetchSocketToken(),
+            'wsUrl' => config('services.node.public_ws_url'),
+        ]);
+    }
+
+    /** Pantalla 9b Figma: Datos del Conductor & Ficha del Vehículo (CU-09) */
+    public function data(): View
+    {
+        $profile = ['user' => session('user'), 'driver_profile' => session('driver_profile'), 'vehicle' => session('vehicle')];
+        try {
+            $meResp = $this->clients->node()->get('/api/auth/me');
+            if ($meResp->successful()) {
+                $profile = $meResp->json();
+                session([
+                    'user' => $profile['user'],
+                    'driver_profile' => $profile['driver_profile'] ?? null,
+                    'vehicle' => $profile['vehicle'] ?? null,
+                ]);
+            }
+        } catch (\Throwable) {
+            // usar datos de sesión
+        }
+
+        return view('driver.data', [
+            'user' => $profile['user'],
+            'driverProfile' => $profile['driver_profile'] ?? null,
+            'vehicle' => $profile['vehicle'] ?? null,
+        ]);
+    }
+
+    /** Pantalla 9c Figma: Billetera y Pago Móvil / USDT */
+    public function wallet(): View
+    {
+        $history = [];
+        try {
+            $histResp = $this->clients->node()->get('/api/trips/history?limit=50');
+            if ($histResp->successful()) {
+                $history = $histResp->json('trips', []);
+            }
+        } catch (\Throwable) {
+            // continuar
+        }
+
+        return view('driver.wallet', [
+            'user' => session('user'),
+            'driverProfile' => session('driver_profile'),
+            'history' => $history,
+        ]);
+    }
+
+    public function saveWallet(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'banco' => ['required', 'string', 'max:80'],
+            'telefono' => ['required', 'string', 'max:40'],
+            'cedula' => ['required', 'string', 'max:30'],
+            'usdt_email' => ['nullable', 'email', 'max:180'],
+            'binance_id' => ['nullable', 'string', 'max:60'],
+        ]);
+
+        session(['driver_wallet' => $validated]);
+        return back()->with('success', 'Datos de Pago Móvil y USDT actualizados.');
+    }
+
+    /** CU-09: Registrar o actualizar vehículo */
+    public function saveVehicle(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'plate' => ['required', 'string', 'max:20'],
+            'brand' => ['required', 'string', 'max:60'],
+            'model' => ['required', 'string', 'max:60'],
+            'year' => ['required', 'integer', 'min:1980', 'max:2035'],
+            'color' => ['required', 'string', 'max:40'],
+            'category' => ['required', 'in:standard,comfort,xl,moto'],
+            'seats' => ['required', 'integer', 'min:1', 'max:12'],
+        ]);
+
+        try {
+            $resp = $this->clients->node()->put('/api/driver/vehicle', $validated);
+        } catch (\Throwable) {
+            return back()->with('error', 'Timeout guardando los datos del vehículo.');
+        }
+
+        if (!$resp->successful()) {
+            return back()->with('error', ServiceClients::extractError($resp, 'No se pudo guardar el vehículo.'));
+        }
+
+        session(['vehicle' => $resp->json('vehicle')]);
+        return back()->with('success', '¡Tu nave quedó registrada!');
+    }
+
+    /** CU-10: Cambiar disponibilidad En el ruedo / Desconectado */
+    public function toggleAvailability(Request $request): RedirectResponse
+    {
+        $isOnline = filter_var($request->input('is_online'), FILTER_VALIDATE_BOOLEAN);
+
+        try {
+            $resp = $this->clients->node()->patch('/api/driver/availability', ['is_online' => $isOnline]);
+        } catch (\Throwable) {
+            return back()->with('error', 'Timeout cambiando disponibilidad.');
+        }
+
+        if (!$resp->successful()) {
+            return back()->with('error', ServiceClients::extractError($resp, 'No se pudo cambiar la disponibilidad.'));
+        }
+
+        session(['driver_profile' => $resp->json('driver_profile')]);
+        return back()->with('success', $isOnline ? '¡Estás activo en el ruedo!' : 'Te desconectaste del ruedo.');
+    }
+
+    /** CU-11: Aceptar solicitud */
+    public function acceptTrip(string $id): RedirectResponse
+    {
+        try {
+            $resp = $this->clients->node()->post("/api/trips/{$id}/accept");
+        } catch (\Throwable) {
+            return back()->with('error', 'Timeout aceptando la carrerita.');
+        }
+
+        if (!$resp->successful()) {
+            return back()->with('error', ServiceClients::extractError($resp, 'No se pudo aceptar la solicitud.'));
+        }
+
+        return redirect()->route('driver.dashboard')->with('success', '¡Agarraste el viaje! Dirígete a buscar al pana.');
+    }
+
+    /** CU-11: Rechazar solicitud (sigue disponible para otros choferes) */
+    public function rejectTrip(string $id): RedirectResponse
+    {
+        try {
+            $this->clients->node()->post("/api/trips/{$id}/reject");
+        } catch (\Throwable) {
+            // ignorar timeout en descarte
+        }
+        return redirect()->route('driver.dashboard')->with('success', 'Solicitud omitida.');
+    }
+
+    /** CU-12: Iniciar viaje (accepted -> in_progress) */
+    public function startTrip(string $id): RedirectResponse
+    {
+        try {
+            $resp = $this->clients->node()->post("/api/trips/{$id}/start");
+        } catch (\Throwable) {
+            return back()->with('error', 'Timeout iniciando el viaje.');
+        }
+
+        if (!$resp->successful()) {
+            return back()->with('error', ServiceClients::extractError($resp, 'No se pudo iniciar el viaje.'));
+        }
+
+        return redirect()->route('driver.dashboard')
+            ->with('success', '¡Viaje en curso! Transmisión GPS por WSS activada cada 4 segundos.');
+    }
+
+    /** CU-12: Completar viaje (in_progress -> completed, calcula tarifa real en Python) */
+    public function completeTrip(string $id): RedirectResponse
+    {
+        try {
+            $resp = $this->clients->node()->post("/api/trips/{$id}/complete");
+        } catch (\Throwable) {
+            return back()->with('error', 'Timeout completando el viaje.');
+        }
+
+        if (!$resp->successful()) {
+            return back()->with('error', ServiceClients::extractError($resp, 'No se pudo finalizar el viaje.'));
+        }
+
+        $finalUsd = $resp->json('trip.final_fare_usd');
+        $finalVes = $resp->json('trip.final_fare_ves');
+        return redirect()->route('driver.dashboard')
+            ->with('success', "¡Viaje completado! Tarifa final: \${$finalUsd} (Bs. {$finalVes}).");
+    }
+}

@@ -1,0 +1,40 @@
+# Environment
+.env
+services/web-laravel/.env
+services/api-node/.env
+services/api-python/.env
+
+# Dependencies
+node_modules/
+services/api-node/node_modules/
+services/web-laravel/node_modules/
+services/web-laravel/vendor/
+services/api-python/.venv/
+services/api-python/__pycache__/
+**/__pycache__/
+*.pyc
+
+# Laravel runtime
+services/web-laravel/storage/framework/sessions/*
+services/web-laravel/storage/framework/views/*
+services/web-laravel/storage/framework/cache/data/*
+services/web-laravel/storage/logs/*.log
+services/web-laravel/public/build/
+!services/web-laravel/storage/framework/sessions/.gitkeep
+!services/web-laravel/storage/framework/views/.gitkeep
+!services/web-laravel/storage/framework/cache/data/.gitkeep
+!services/web-laravel/storage/logs/.gitkeep
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+# Local design/reference source files (not needed for Render deploy)
+*.zip
+*.docx
+logo.jpeg
+WhatsApp Image*.jpeg
+stitch_venezuelan_slang_image_generator/

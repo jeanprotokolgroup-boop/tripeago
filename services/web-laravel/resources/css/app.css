@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+    /* Paleta Caribeña TripeaGo (Figma Design System) */
+    --color-aqua-splash: #85CED1;
+    --color-aqua-soft: #BBFCFF;
+    --color-aqua-tint: #F1FFFF;
+    --color-aqua-deep: #004F52;
+    --color-rojo-gotrip: #E34245;
+    --color-rojo-cta: #D4363A;
+    --color-azul-caribe: #176078;
+    --color-amarillo-sol: #FFC247;
+    --color-amarillo-soft: #FFEED7;
+    --color-naranja-tropical: #F28A45;
+    --color-marfil-claro: #FFF7EC;
+    --color-blanco: #FFFFFF;
+    --color-grafito: #343E43;
+    --color-success: #14696C;
+    --color-on-success: #FFFFFF;
+    --color-warning: #FFC247;
+    --color-on-warning: #271900;
+    --color-error: #B7202A;
+    --color-on-error: #FFFFFF;
+
+    --color-light-primary: #176078;
+    --color-light-primary-container: #DFF4FF;
+    --color-light-on-primary-container: #003545;
+    --color-light-surface: #FFFFFF;
+    --color-light-surface-ivory: #FFF7EC;
+    --color-light-surface-container-low: #F7F0E5;
+    --color-light-surface-container: #E8F2F9;
+    --color-light-surface-container-high: #DAE4EA;
+    --color-light-on-surface: #343E43;
+    --color-light-on-surface-variant: #566065;
+    --color-light-outline: #889298;
+    --color-light-outline-variant: #DBE4E9;
+
+    --font-display: "Manrope", ui-sans-serif, system-ui, sans-serif;
+    --font-headline: "Manrope", ui-sans-serif, system-ui, sans-serif;
+    --font-title: "Manrope", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-label: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+    body {
+        background-color: var(--color-light-surface-ivory);
+        color: var(--color-light-on-surface);
+        font-family: var(--font-body);
+    }
+    h1, h2, h3, .font-display, .font-headline, .font-title {
+        font-family: var(--font-display);
+    }
+}
+
+.leaflet-container {
+    font-family: var(--font-body);
+    z-index: 1;
+}

@@ -1,0 +1,10 @@
+.git
+.env
+services/*/.env
+**/node_modules
+**/vendor
+**/__pycache__
+**/.venv
+*.log
+stitch_venezuelan_slang_image_generator
+GoTrip_V4.docx

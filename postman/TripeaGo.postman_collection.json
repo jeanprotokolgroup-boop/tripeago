@@ -1,0 +1,398 @@
+{
+  "info": {
+    "name": "TripeaGo — API Collection (CU-01 a CU-18 + Seguridad & Resiliencia)",
+    "description": "Colección completa para probar Node (:3001), Python (:8001) y Laravel (:8000), cubriendo CU-01 a CU-18, RLS, Rate Limit Redis, Caché BCV/OSRM y alertas internas X-Internal-Key.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00. Healthchecks",
+      "item": [
+        {
+          "name": "Health — Node (:3001)",
+          "request": { "method": "GET", "url": "{{node_url}}/health" }
+        },
+        {
+          "name": "Health — Python (:8001)",
+          "request": { "method": "GET", "url": "{{python_url}}/health" }
+        },
+        {
+          "name": "Health — Laravel (:8000)",
+          "request": { "method": "GET", "url": "{{laravel_url}}/health" }
+        }
+      ]
+    },
+    {
+      "name": "01. Identidad, Perfil y Socket Token (CU-01, CU-02)",
+      "item": [
+        {
+          "name": "CU-01 — Register Pasajero",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{node_url}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{tenant_slug}}\",\n  \"full_name\": \"Pasajero QA Postman\",\n  \"email\": \"qa.pasajero@tripeago.ve\",\n  \"phone\": \"+58 412-5550999\",\n  \"password\": \"TripeaGo2026!\",\n  \"role\": \"passenger\"\n}"
+            }
+          }
+        },
+        {
+          "name": "CU-01 — Login Pasajero (guarda passenger_jwt)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Login 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json();",
+                "pm.environment.set('passenger_jwt', j.token);"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{node_url}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{tenant_slug}}\",\n  \"email\": \"pasajero@tripeago.ve\",\n  \"password\": \"TripeaGo2026!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "CU-01 — Login Conductor (guarda driver_jwt)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Login Driver 200', () => pm.response.to.have.status(200));",
+                "pm.environment.set('driver_jwt', pm.response.json().token);"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{node_url}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{tenant_slug}}\",\n  \"email\": \"conductor@tripeago.ve\",\n  \"password\": \"TripeaGo2026!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "CU-01 — Login Admin (guarda admin_jwt)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Login Admin 200', () => pm.response.to.have.status(200));",
+                "pm.environment.set('admin_jwt', pm.response.json().token);"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{node_url}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{tenant_slug}}\",\n  \"email\": \"admin@tripeago.ve\",\n  \"password\": \"TripeaGo2026!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "WSS — Emitir Socket Token (TTL 5 min)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["pm.environment.set('socket_token', pm.response.json().socket_token);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{passenger_jwt}}" }],
+            "url": "{{node_url}}/api/auth/socket-token"
+          }
+        },
+        {
+          "name": "CU-02 — Consultar Perfil (/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{passenger_jwt}}" }],
+            "url": "{{node_url}}/api/auth/me"
+          }
+        },
+        {
+          "name": "CU-02 — Actualizar Perfil (/auth/me)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{passenger_jwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{node_url}}/api/auth/me",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"María Alejandra Rojas\",\n  \"phone\": \"+58 414-5550202\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Cotización y Flujo Pasajero (CU-03 a CU-08)",
+      "item": [
+        {
+          "name": "CU-04 — Cotizar Tarifa Venezuela (Python + Redis Cache)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{passenger_jwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{python_url}}/fares/quote",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin_address\": \"Plaza Altamira, Caracas\",\n  \"origin_lat\": 10.4961,\n  \"origin_lng\": -66.8489,\n  \"destination_address\": \"C.C. Sambil Chacao, Caracas\",\n  \"destination_lat\": 10.4894,\n  \"destination_lng\": -66.8548,\n  \"vehicle_category\": \"standard\"\n}"
+            }
+          }
+        },
+        {
+          "name": "CU-04 (Negativo) — Coordenadas fuera de Venezuela -> 422",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["pm.test('Rechazado 422', () => pm.response.to.have.status(422));"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{passenger_jwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{python_url}}/fares/quote",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin_lat\": 40.4168,\n  \"origin_lng\": -3.7038,\n  \"destination_lat\": 10.4894,\n  \"destination_lng\": -66.8548\n}"
+            }
+          }
+        },
+        {
+          "name": "CU-03 — Solicitar Viaje (guarda trip_id)",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Viaje creado 201', () => pm.response.to.have.status(201));",
+                "pm.environment.set('trip_id', pm.response.json().trip.id);"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{passenger_jwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{node_url}}/api/trips",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin_address\": \"Plaza Francia de Altamira, Caracas\",\n  \"origin_lat\": 10.4961,\n  \"origin_lng\": -66.8489,\n  \"destination_address\": \"C.C. Sambil Chacao, Caracas\",\n  \"destination_lat\": 10.4894,\n  \"destination_lng\": -66.8548,\n  \"vehicle_category\": \"standard\"\n}"
+            }
+          }
+        },
+        {
+          "name": "CU-05 — Detalle Viaje + Última Posición Redis",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{passenger_jwt}}" }],
+            "url": "{{node_url}}/api/trips/{{trip_id}}"
+          }
+        },
+        {
+          "name": "CU-06 — Cancelar Viaje (409 si está in_progress)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{passenger_jwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{node_url}}/api/trips/{{trip_id}}/cancel",
+            "body": { "mode": "raw", "raw": "{\"reason\": \"Prueba de cancelación\"}" }
+          }
+        },
+        {
+          "name": "CU-07 — Calificar Conductor (1–5)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{passenger_jwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{node_url}}/api/trips/{{trip_id}}/rating",
+            "body": { "mode": "raw", "raw": "{\"score\": 5, \"comment\": \"Tremendo pana, llegó rápido y con aire frío.\"}" }
+          }
+        },
+        {
+          "name": "CU-08 — Historial de Viajes",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{passenger_jwt}}" }],
+            "url": "{{node_url}}/api/trips/history"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Flujo Conductor y Telemetría (CU-09 a CU-13, CU-17)",
+      "item": [
+        {
+          "name": "CU-09 — Registrar/Actualizar Vehículo",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{driver_jwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{node_url}}/api/driver/vehicle",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plate\": \"AB482CD\",\n  \"brand\": \"Toyota\",\n  \"model\": \"Corolla\",\n  \"year\": 2022,\n  \"color\": \"Blanco Perla\",\n  \"category\": \"standard\",\n  \"seats\": 4\n}"
+            }
+          }
+        },
+        {
+          "name": "CU-10 — Activar Disponibilidad (En el ruedo)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{driver_jwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{node_url}}/api/driver/availability",
+            "body": { "mode": "raw", "raw": "{\"is_online\": true}" }
+          }
+        },
+        {
+          "name": "CU-11 — Listar Solicitudes Disponibles",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{driver_jwt}}" }],
+            "url": "{{node_url}}/api/trips/available"
+          }
+        },
+        {
+          "name": "CU-11 — Aceptar Viaje (requested -> accepted)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{driver_jwt}}" }],
+            "url": "{{node_url}}/api/trips/{{trip_id}}/accept"
+          }
+        },
+        {
+          "name": "CU-12 — Iniciar Viaje (accepted -> in_progress)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{driver_jwt}}" }],
+            "url": "{{node_url}}/api/trips/{{trip_id}}/start"
+          }
+        },
+        {
+          "name": "CU-13/17 — Ingestar Punto GPS con Exceso de Velocidad (Python -> Node Alert)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Internal-Key", "value": "{{internal_key}}" },
+              { "key": "X-Tenant-Id", "value": "{{tenant_id}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{python_url}}/telemetry/points",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trip_id\": \"{{trip_id}}\",\n  \"driver_id\": \"{{driver_user_id}}\",\n  \"lat\": 10.4930,\n  \"lng\": -66.8520,\n  \"speed_kmh\": 121.4,\n  \"heading\": 215.0\n}"
+            }
+          }
+        },
+        {
+          "name": "CU-12 — Completar Viaje (in_progress -> completed + Tarifa Real Python)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{driver_jwt}}" }],
+            "url": "{{node_url}}/api/trips/{{trip_id}}/complete"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Administración y Analítica (CU-14 a CU-18)",
+      "item": [
+        {
+          "name": "CU-14 — Listar Usuarios del Tenant",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_jwt}}" }],
+            "url": "{{node_url}}/api/admin/users"
+          }
+        },
+        {
+          "name": "CU-15 — Listar Conductores",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_jwt}}" }],
+            "url": "{{node_url}}/api/admin/drivers"
+          }
+        },
+        {
+          "name": "CU-15 — Aprobar Conductor Pendiente",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_jwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{node_url}}/api/admin/drivers/{{pending_driver_id}}/approval",
+            "body": { "mode": "raw", "raw": "{\"approval_status\": \"approved\"}" }
+          }
+        },
+        {
+          "name": "CU-16 — Viajes Activos en Vivo (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_jwt}}" }],
+            "url": "{{node_url}}/api/admin/trips/active"
+          }
+        },
+        {
+          "name": "CU-18 — Métricas Generales (Python Analytics)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_jwt}}" }],
+            "url": "{{python_url}}/analytics/metrics"
+          }
+        },
+        {
+          "name": "CU-18 — Ranking de Conductores (Python Analytics)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_jwt}}" }],
+            "url": "{{python_url}}/analytics/drivers/ranking"
+          }
+        },
+        {
+          "name": "CU-18 — Alertas de Telemetría (Python Analytics)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_jwt}}" }],
+            "url": "{{python_url}}/analytics/alerts"
+          }
+        },
+        {
+          "name": "CU-18 — Historial de Ruta GPS del Viaje",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_jwt}}" }],
+            "url": "{{python_url}}/analytics/trips/{{trip_id}}/route"
+          }
+        }
+      ]
+    }
+  ]
+}

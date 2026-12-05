@@ -1,0 +1,381 @@
+@extends('layouts.app')
+@section('title', 'TripeaGo — Panel del Chofer')
+
+@php
+    $isApproved = ($driverProfile['approval_status'] ?? 'pending') === 'approved';
+    $isOnline = (bool) ($driverProfile['is_online'] ?? false);
+    $completedHistory = collect($history)->where('status', 'completed');
+    $earningsToday = $completedHistory->sum(fn ($h) => (float) ($h['final_fare_usd'] ?? $h['estimated_fare_usd'] ?? 0));
+    $completedCount = $completedHistory->count();
+@endphp
+
+@section('header-extra')
+    <form method="POST" action="{{ route('driver.availability.toggle') }}" class="hidden sm:block">
+        @csrf
+        @method('PATCH')
+        <input type="hidden" name="is_online" value="{{ $isOnline ? '0' : '1' }}">
+        <button type="submit" {{ !$isApproved ? 'disabled' : '' }}
+                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-light-surface text-azul-caribe text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50">
+            <span class="w-2.5 h-2.5 rounded-full {{ $isOnline ? 'bg-success' : 'bg-light-outline' }}"></span>
+            <span>{{ $isOnline ? 'En el ruedo' : 'Desconectado' }}</span>
+        </button>
+    </form>
+@endsection
+
+@section('content')
+<div class="w-full max-w-[1280px] mx-auto px-4 lg:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Columna izquierda (Figma 9._panel_del_chofer) -->
+    <div id="panel" class="scroll-mt-24 lg:col-span-5 flex flex-col gap-5">
+        <!-- Encabezado y toggle móvil/escritorio -->
+        <div class="flex items-center justify-between gap-2">
+            <div>
+                <h1 class="font-headline text-2xl font-bold text-azul-caribe">Panel del Chofer</h1>
+                <p class="text-sm text-light-on-surface-variant">
+                    {{ $vehicle ? "{$vehicle['brand']} {$vehicle['model']} • {$vehicle['plate']}" : 'Sin nave registrada' }}
+                </p>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="px-3 py-1 rounded-full bg-aqua-tint border border-aqua-splash text-xs font-bold text-aqua-deep tabular-nums">
+                    {{ number_format((float) ($driverProfile['rating_avg'] ?? 5.0), 2) }} ★
+                </span>
+            </div>
+        </div>
+
+        <!-- Botón de disponibilidad visible en todos los tamaños (CU-10) -->
+        <div class="flex items-center justify-between p-4 rounded-2xl bg-light-surface border border-light-outline-variant shadow-xs">
+            <div class="flex items-center gap-2.5">
+                <span class="w-3 h-3 rounded-full {{ $isOnline ? 'bg-success' : 'bg-light-outline' }}"></span>
+                <div>
+                    <p class="text-xs font-bold text-azul-caribe">Estado: {{ $isOnline ? 'En el ruedo' : 'Pausado' }}</p>
+                    <p class="text-[11px] text-light-on-surface-variant">Aprobación: <strong class="uppercase">{{ $driverProfile['approval_status'] ?? 'pending' }}</strong></p>
+                </div>
+            </div>
+            <form method="POST" action="{{ route('driver.availability.toggle') }}">
+                @csrf
+                @method('PATCH')
+                <input type="hidden" name="is_online" value="{{ $isOnline ? '0' : '1' }}">
+                <button type="submit" {{ !$isApproved ? 'disabled' : '' }}
+                        class="px-4 py-2 rounded-full text-xs font-bold cursor-pointer {{ $isOnline ? 'bg-aqua-soft text-aqua-deep' : 'bg-rojo-cta text-blanco' }} disabled:opacity-40">
+                    {{ $isOnline ? 'Pausar ruedo' : 'Activar ruedo' }}
+                </button>
+            </form>
+        </div>
+
+        <!-- Tarjetas KPI del chofer (Figma 9) -->
+        <section class="grid grid-cols-2 gap-3">
+            <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 shadow-xs flex flex-col gap-1">
+                <span class="text-[11px] font-semibold text-light-on-surface-variant">Lo que hiciste</span>
+                <span class="font-headline text-2xl font-extrabold text-azul-caribe tabular-nums">${{ number_format($earningsToday, 2) }}</span>
+            </article>
+            <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 shadow-xs flex flex-col gap-1">
+                <span class="text-[11px] font-semibold text-light-on-surface-variant">Carreritas listas</span>
+                <span class="font-headline text-2xl font-extrabold text-azul-caribe tabular-nums">{{ $completedCount }}</span>
+            </article>
+        </section>
+
+        <!-- Viaje Activo (CU-12 / CU-13) o Solicitud Entrante (CU-11) -->
+        <section id="solicitudes" class="scroll-mt-24">
+            @if ($activeTrip)
+                <article class="w-full bg-light-surface border-2 border-aqua-splash rounded-3xl p-5 shadow-sm flex flex-col gap-4">
+                    <header class="flex items-center justify-between gap-2">
+                        <div>
+                            <span class="inline-block px-3 py-0.5 rounded-full {{ $activeTrip['status'] === 'in_progress' ? 'bg-azul-caribe text-blanco' : 'bg-amarillo-sol text-on-warning' }} text-[11px] font-bold mb-1">
+                                {{ $activeTrip['status'] === 'accepted' ? 'Rumbo al pasajero' : '¡En la vía! (GPS WSS activo)' }}
+                            </span>
+                            <h2 class="font-title font-bold text-base text-azul-caribe">{{ $activeTrip['passenger_name'] ?? 'Pasajero' }}</h2>
+                        </div>
+                        <span class="font-headline text-2xl font-extrabold text-azul-caribe tabular-nums">
+                            ${{ number_format((float) $activeTrip['estimated_fare_usd'], 2) }}
+                        </span>
+                    </header>
+
+                    <div class="flex flex-col gap-2 text-sm p-3.5 rounded-2xl bg-light-surface-ivory border border-light-outline-variant">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-aqua-splash shrink-0"></span>
+                            <p class="text-light-on-surface">Buscas en: {{ $activeTrip['origin_address'] }}</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-rojo-gotrip shrink-0"></span>
+                            <p class="text-light-on-surface-variant">Dejas en: {{ $activeTrip['destination_address'] }}</p>
+                        </div>
+                    </div>
+
+                    @if ($activeTrip['status'] === 'accepted')
+                        <form method="POST" action="{{ route('driver.trips.start', ['id' => $activeTrip['id']]) }}">
+                            @csrf
+                            <button type="submit" class="w-full py-3.5 rounded-full bg-rojo-cta hover:bg-rojo-gotrip text-blanco font-semibold text-[15px] shadow-sm cursor-pointer">
+                                ¡Arrancar viaje! (Activar GPS WSS)
+                            </button>
+                        </form>
+                    @elseif ($activeTrip['status'] === 'in_progress')
+                        <div class="p-3.5 rounded-2xl bg-aqua-tint border border-aqua-splash space-y-2 text-xs">
+                            <div class="flex items-center justify-between font-bold text-aqua-deep">
+                                <span>Telemetría GPS cada 4 s (WSS)</span>
+                                <span id="driver-wss-status">Conectando...</span>
+                            </div>
+                            <div id="driver-gps-log" class="text-[11px] font-mono text-grafito/80">Iniciando emisión GPS...</div>
+                            <div class="flex flex-wrap gap-2 pt-1">
+                                <button type="button" onclick="simulateSpeeding()" class="px-3 py-1 rounded-full bg-amarillo-sol text-on-warning font-bold cursor-pointer">
+                                    Simular 122 km/h (alerta)
+                                </button>
+                                <button type="button" onclick="simulateDeviation()" class="px-3 py-1 rounded-full bg-rojo-gotrip text-blanco font-bold cursor-pointer">
+                                    Simular desvío (+900 m)
+                                </button>
+                            </div>
+                        </div>
+
+                        <form method="POST" action="{{ route('driver.trips.complete', ['id' => $activeTrip['id']]) }}">
+                            @csrf
+                            <button type="submit" class="w-full py-3.5 rounded-full bg-success hover:bg-aqua-deep text-blanco font-semibold text-[15px] shadow-sm cursor-pointer">
+                                ¡Llegamos! Completar viaje
+                            </button>
+                        </form>
+                    @endif
+                </article>
+            @else
+                <div class="flex flex-col gap-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="font-title font-bold text-base text-azul-caribe">Carreritas disponibles</h2>
+                        <button type="button" onclick="window.location.reload()" class="text-xs font-semibold text-aqua-deep hover:underline cursor-pointer">Actualizar</button>
+                    </div>
+
+                    @if (!$isApproved)
+                        <div class="p-4 rounded-2xl bg-amarillo-soft border border-amarillo-sol text-xs text-on-warning font-semibold">
+                            Tu perfil de chofer está pendiente de aprobación por Central Admin.
+                        </div>
+                    @elseif (empty($availableTrips))
+                        <article class="bg-light-surface border border-light-outline-variant rounded-3xl p-6 text-center space-y-2">
+                            <span class="material-symbols-outlined text-aqua-splash text-[36px]">radar</span>
+                            <p class="font-title font-bold text-sm text-azul-caribe">Esperando solicitudes cercanas...</p>
+                            <p class="text-xs text-light-on-surface-variant">En cuanto un pana pida una carrerita, aparecerá aquí al instante por WSS.</p>
+                        </article>
+                    @else
+                        @foreach ($availableTrips as $req)
+                            <article class="w-full bg-light-surface border-2 border-aqua-splash rounded-3xl p-5 shadow-sm flex flex-col gap-4">
+                                <header class="flex items-center justify-between gap-2">
+                                    <div>
+                                        <span class="inline-block px-2.5 py-0.5 rounded-full bg-amarillo-sol text-on-warning text-[11px] font-bold mb-1">¡Salió carrerita!</span>
+                                        <h3 class="font-title font-bold text-base text-azul-caribe tabular-nums">
+                                            {{ $req['estimated_distance_km'] }} km • {{ $req['passenger_name'] ?? 'Pasajero' }}
+                                        </h3>
+                                    </div>
+                                    <span class="font-headline text-2xl font-extrabold text-azul-caribe tabular-nums">
+                                        ${{ number_format((float) $req['estimated_fare_usd'], 2) }}
+                                    </span>
+                                </header>
+
+                                <div class="flex flex-col gap-2 text-sm p-3 rounded-2xl bg-light-surface-ivory border border-light-outline-variant">
+                                    <div class="flex items-center gap-2">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-aqua-splash shrink-0"></span>
+                                        <p class="text-light-on-surface">Buscas en: {{ $req['origin_address'] }}</p>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-rojo-gotrip shrink-0"></span>
+                                        <p class="text-light-on-surface-variant">Dejas en: {{ $req['destination_address'] }}</p>
+                                    </div>
+                                </div>
+
+                                <footer class="grid grid-cols-2 gap-2.5">
+                                    <form method="POST" action="{{ route('driver.trips.reject', ['id' => $req['id']]) }}">
+                                        @csrf
+                                        <button type="submit" class="w-full py-3 rounded-full border border-light-outline-variant text-azul-caribe font-semibold text-sm hover:bg-aqua-tint cursor-pointer">Paso</button>
+                                    </form>
+                                    <form method="POST" action="{{ route('driver.trips.accept', ['id' => $req['id']]) }}">
+                                        @csrf
+                                        <button type="submit" class="w-full py-3 rounded-full bg-rojo-cta hover:bg-rojo-gotrip text-blanco font-semibold text-sm shadow-sm cursor-pointer">¡Agarrar viaje!</button>
+                                    </form>
+                                </footer>
+                            </article>
+                        @endforeach
+                    @endif
+                </div>
+            @endif
+        </section>
+
+        <!-- Barra de preferencias Figma -->
+        <div class="flex items-center justify-between px-4 py-3 rounded-2xl bg-light-surface border border-light-outline-variant text-xs">
+            <span class="inline-flex items-center gap-2 text-light-on-surface-variant font-medium">
+                <span class="material-symbols-outlined text-[20px] text-aqua-deep">payments</span>
+                Aceptando Pago Móvil y Verdes
+            </span>
+            <span class="font-bold text-aqua-deep">Alta demanda</span>
+        </div>
+
+        <!-- Mi Nave / Vehículo (CU-09) -->
+        <section id="vehiculo" class="scroll-mt-24 bg-light-surface border border-light-outline-variant rounded-3xl p-5 shadow-xs space-y-3">
+            <h2 class="font-title font-bold text-base text-azul-caribe">Mi Nave / Vehículo (CU-09)</h2>
+            <form method="POST" action="{{ route('driver.vehicle.save') }}" class="grid grid-cols-2 gap-2.5 text-xs">
+                @csrf
+                @method('PUT')
+                <div>
+                    <label class="font-semibold text-azul-caribe">Placa</label>
+                    <input type="text" name="plate" required value="{{ old('plate', $vehicle['plate'] ?? '') }}" placeholder="AB482CD"
+                           class="w-full mt-0.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant px-2.5 py-2 uppercase">
+                </div>
+                <div>
+                    <label class="font-semibold text-azul-caribe">Categoría</label>
+                    <select name="category" class="w-full mt-0.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant px-2.5 py-2">
+                        @foreach (['standard' => 'Ahí mismito', 'comfort' => 'Full Equipo', 'xl' => 'Camionetón', 'moto' => 'Moto'] as $k => $lbl)
+                            <option value="{{ $k }}" {{ ($vehicle['category'] ?? 'standard') === $k ? 'selected' : '' }}>{{ $lbl }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="font-semibold text-azul-caribe">Marca</label>
+                    <input type="text" name="brand" required value="{{ old('brand', $vehicle['brand'] ?? '') }}" placeholder="Toyota"
+                           class="w-full mt-0.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant px-2.5 py-2">
+                </div>
+                <div>
+                    <label class="font-semibold text-azul-caribe">Modelo</label>
+                    <input type="text" name="model" required value="{{ old('model', $vehicle['model'] ?? '') }}" placeholder="Corolla"
+                           class="w-full mt-0.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant px-2.5 py-2">
+                </div>
+                <div>
+                    <label class="font-semibold text-azul-caribe">Año</label>
+                    <input type="number" name="year" required min="1980" max="2035" value="{{ old('year', $vehicle['year'] ?? 2022) }}"
+                           class="w-full mt-0.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant px-2.5 py-2">
+                </div>
+                <div>
+                    <label class="font-semibold text-azul-caribe">Color</label>
+                    <input type="text" name="color" required value="{{ old('color', $vehicle['color'] ?? '') }}" placeholder="Blanco Perla"
+                           class="w-full mt-0.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant px-2.5 py-2">
+                </div>
+                <input type="hidden" name="seats" value="{{ $vehicle['seats'] ?? 4 }}">
+                <div class="col-span-2 pt-1">
+                    <button type="submit" class="w-full py-2.5 rounded-full bg-azul-caribe hover:bg-aqua-deep text-blanco font-semibold cursor-pointer">
+                        Guardar datos de mi nave
+                    </button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <!-- Columna derecha: Mapa de zona activa (Leaflet) + Historial -->
+    <div class="lg:col-span-7 flex flex-col gap-5">
+        <section class="relative bg-aqua-tint rounded-3xl border border-light-outline-variant shadow-sm overflow-hidden min-h-[420px] lg:min-h-[540px]">
+            <div id="driver-map" class="w-full h-[420px] lg:h-[540px]"></div>
+            <div class="absolute top-4 left-14 z-[400] inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-light-surface border border-light-outline-variant shadow-sm pointer-events-none">
+                <span class="w-2.5 h-2.5 rounded-full {{ $isOnline ? 'bg-success' : 'bg-amarillo-sol' }}"></span>
+                <span class="text-xs font-semibold text-azul-caribe">Alta Vista, Puerto Ordaz • Emisión GPS WSS solo en in_progress</span>
+            </div>
+        </section>
+
+        <section id="historial" class="scroll-mt-24 bg-light-surface border border-light-outline-variant rounded-3xl p-5 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="font-title font-bold text-base text-azul-caribe">Historial de tus carreritas</h2>
+                <span class="px-3 py-0.5 rounded-full bg-aqua-soft text-aqua-deep text-xs font-bold">{{ count($history) }} viajes</span>
+            </div>
+            @forelse ($history as $h)
+                <div class="p-3.5 rounded-2xl bg-light-surface-ivory border border-light-outline-variant flex items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0">
+                        <p class="font-bold text-azul-caribe truncate">{{ $h['origin_address'] }} → {{ $h['destination_address'] }}</p>
+                        <p class="text-light-on-surface-variant">{{ strtoupper($h['status']) }} • {{ $h['passenger_name'] ?? 'Pasajero' }} @if (!empty($h['rating_score'])) • {{ $h['rating_score'] }} ★ @endif</p>
+                    </div>
+                    <span class="font-headline font-bold text-base text-azul-caribe tabular-nums shrink-0">
+                        ${{ number_format((float) ($h['final_fare_usd'] ?? $h['estimated_fare_usd']), 2) }}
+                    </span>
+                </div>
+            @empty
+                <p class="text-xs text-light-on-surface-variant">Aún no tienes viajes completados.</p>
+            @endforelse
+        </section>
+    </div>
+</div>
+@endsection
+
+@push('scripts')
+<script>
+const activeTrip = @json($activeTrip);
+const socketToken = @json($socketToken);
+const wsUrl = @json($wsUrl);
+
+const initLat = activeTrip ? activeTrip.origin_lat : 8.2974;
+const initLng = activeTrip ? activeTrip.origin_lng : -62.7421;
+const map = L.map('driver-map').setView([initLat, initLng], 15);
+window.tripeagoAttachMapLayers(map);
+
+let driverMarker = L.circleMarker([initLat, initLng], { radius: 12, color: '#176078', weight: 3, fillColor: '#FFC247', fillOpacity: 1 }).addTo(map).bindPopup('Tu posición');
+let simStep = 0;
+let socket = null;
+
+if (activeTrip) {
+    L.circleMarker([activeTrip.origin_lat, activeTrip.origin_lng], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#176078', fillOpacity: 1 }).addTo(map).bindPopup('Origen');
+    L.circleMarker([activeTrip.destination_lat, activeTrip.destination_lng], { radius: 9, color: '#fff', weight: 2.5, fillColor: '#E34245', fillOpacity: 1 }).addTo(map).bindPopup('Destino');
+    L.polyline([[activeTrip.origin_lat, activeTrip.origin_lng], [activeTrip.destination_lat, activeTrip.destination_lng]], { color: '#176078', weight: 5, dashArray: '6 6' }).addTo(map);
+}
+
+function sendGpsPoint(lat, lng, speedKmh = 42.0, heading = 210.0) {
+    if (!socket || !activeTrip || activeTrip.status !== 'in_progress') return;
+    driverMarker.setLatLng([lat, lng]);
+    map.panTo([lat, lng]);
+    const payload = {
+        trip_id: activeTrip.id,
+        lat: Number(lat.toFixed(6)),
+        lng: Number(lng.toFixed(6)),
+        speed_kmh: speedKmh,
+        heading,
+        recorded_at: new Date().toISOString()
+    };
+    socket.emit('trip:location', payload, (ack) => {
+        const logEl = document.getElementById('driver-gps-log');
+        if (logEl) {
+            logEl.textContent = ack?.ok
+                ? `GPS enviado (${payload.lat}, ${payload.lng}) @ ${speedKmh} km/h — ${new Date().toLocaleTimeString()}`
+                : `Error GPS: ${ack?.error || 'sin respuesta'}`;
+        }
+    });
+}
+
+function simulateSpeeding() {
+    if (!activeTrip) return;
+    sendGpsPoint((activeTrip.origin_lat + activeTrip.destination_lat) / 2, (activeTrip.origin_lng + activeTrip.destination_lng) / 2, 122.5, 180);
+}
+
+function simulateDeviation() {
+    if (!activeTrip) return;
+    sendGpsPoint(((activeTrip.origin_lat + activeTrip.destination_lat) / 2) + 0.0095, ((activeTrip.origin_lng + activeTrip.destination_lng) / 2) + 0.0095, 48.0, 90);
+}
+
+if (socketToken && typeof io !== 'undefined') {
+    socket = io(wsUrl, { auth: { token: socketToken }, transports: ['websocket', 'polling'] });
+    socket.on('connect', () => {
+        const stEl = document.getElementById('driver-wss-status');
+        if (stEl) stEl.textContent = '● WSS Activo';
+        if (activeTrip) socket.emit('trip:join', { trip_id: activeTrip.id });
+    });
+    socket.on('trip:requested', () => {
+        if (!activeTrip) window.location.reload();
+    });
+
+    if (activeTrip && activeTrip.status === 'in_progress') {
+        setInterval(() => {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        const { latitude, longitude, speed, heading } = pos.coords;
+                        if (latitude >= 0.6 && latitude <= 12.2 && longitude >= -73.4 && longitude <= -59.8) {
+                            sendGpsPoint(latitude, longitude, speed ? speed * 3.6 : 38.0, heading || 180);
+                        } else {
+                            emitInterpolatedStep();
+                        }
+                    },
+                    () => emitInterpolatedStep(),
+                    { timeout: 2000 }
+                );
+            } else {
+                emitInterpolatedStep();
+            }
+        }, 4000);
+    }
+}
+
+function emitInterpolatedStep() {
+    if (!activeTrip || activeTrip.status !== 'in_progress') return;
+    simStep = (simStep + 1) % 20;
+    const ratio = simStep / 19;
+    const lat = activeTrip.origin_lat + (activeTrip.destination_lat - activeTrip.origin_lat) * ratio;
+    const lng = activeTrip.origin_lng + (activeTrip.destination_lng - activeTrip.origin_lng) * ratio;
+    sendGpsPoint(lat, lng, 35 + (simStep % 15), 205);
+}
+</script>
+@endpush
