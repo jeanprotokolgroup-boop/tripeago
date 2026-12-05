@@ -2,7 +2,7 @@ import { env } from '../config/env.js';
 import { redisStore } from '../store/redisStore.js';
 import { haversineKm } from '../utils/geo.js';
 
-const REQUEST_TIMEOUT_MS = 2000;
+const REQUEST_TIMEOUT_MS = Number(process.env.PYTHON_HTTP_TIMEOUT_MS || 2000);
 
 async function fetchJson(url, options = {}) {
   const controller = new AbortController();

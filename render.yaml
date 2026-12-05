@@ -61,6 +61,8 @@ services:
           type: keyvalue
           name: tripeago-redis
           property: connectionString
+      - key: NODE_API_URL
+        value: https://tripeago-api-node.onrender.com
       - key: BCV_FALLBACK_RATE
         value: "47.00"
 
@@ -95,10 +97,9 @@ services:
           name: tripeago-redis
           property: connectionString
       - key: PYTHON_API_URL
-        fromService:
-          type: web
-          name: tripeago-api-python
-          property: host
+        value: https://tripeago-api-python.onrender.com
+      - key: PYTHON_HTTP_TIMEOUT_MS
+        value: "15000"
 
   # 3. Frontend Web Laravel 13 + Blade + Tailwind v4 + Leaflet OSM + Demo /demo
   - type: web
@@ -124,19 +125,10 @@ services:
       - key: CACHE_STORE
         value: file
       - key: SERVICE_HTTP_TIMEOUT
-        value: "10" # Margen para cold-start en plan free; bajar a "2" en plan starter
+        value: "20" # Margen para cold-start en plan free; bajar a "2" en plan starter
       - key: NODE_API_URL
-        fromService:
-          type: web
-          name: tripeago-api-node
-          property: host
+        value: https://tripeago-api-node.onrender.com
       - key: NODE_PUBLIC_WS_URL
-        fromService:
-          type: web
-          name: tripeago-api-node
-          property: host
+        value: https://tripeago-api-node.onrender.com
       - key: PYTHON_API_URL
-        fromService:
-          type: web
-          name: tripeago-api-python
-          property: host
+        value: https://tripeago-api-python.onrender.com

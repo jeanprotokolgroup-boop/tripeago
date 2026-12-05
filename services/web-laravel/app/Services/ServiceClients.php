@@ -21,9 +21,12 @@ class ServiceClients
             $headers['X-Internal-Key'] = (string) config('services.security.internal_key');
         }
 
+        $timeout = (float) config('services.node.timeout', 2.0);
+        $connectTimeout = $timeout <= 2.0 ? 1.5 : min(5.0, $timeout);
+
         $client = Http::baseUrl((string) config('services.node.url'))
-            ->timeout((float) config('services.node.timeout', 2.0))
-            ->connectTimeout(1.5)
+            ->timeout($timeout)
+            ->connectTimeout($connectTimeout)
             ->withHeaders($headers);
 
         return $token ? $client->withToken($token) : $client;
@@ -41,9 +44,12 @@ class ServiceClients
             $headers['X-Tenant-Id'] = (string) $tenantId;
         }
 
+        $timeout = (float) config('services.python.timeout', 2.0);
+        $connectTimeout = $timeout <= 2.0 ? 1.5 : min(5.0, $timeout);
+
         $client = Http::baseUrl((string) config('services.python.url'))
-            ->timeout((float) config('services.python.timeout', 2.0))
-            ->connectTimeout(1.5)
+            ->timeout($timeout)
+            ->connectTimeout($connectTimeout)
             ->withHeaders($headers);
 
         return $token ? $client->withToken($token) : $client;
