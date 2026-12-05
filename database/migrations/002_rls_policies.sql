@@ -53,16 +53,23 @@ END
 $$;
 
 -- 3. Función auxiliar SECURITY DEFINER para resolver slug -> tenant_id antes de autenticar
+-- Usa app.resolving_tenant_slug (transaccional) para funcionar también en PostgreSQL
+-- gestionado donde el dueño no es superusuario y está sujeto a FORCE ROW LEVEL SECURITY.
 CREATE OR REPLACE FUNCTION resolve_tenant_by_slug(p_slug TEXT)
 RETURNS TABLE (id UUID, slug VARCHAR, name VARCHAR, is_active BOOLEAN)
-LANGUAGE sql
+LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-    SELECT t.id, t.slug, t.name, t.is_active
-    FROM tenants t
-    WHERE t.slug = p_slug AND t.is_active = TRUE
-    LIMIT 1;
+BEGIN
+    PERFORM set_config('app.resolving_tenant_slug', COALESCE(p_slug, ''), true);
+    RETURN QUERY
+        SELECT t.id, t.slug, t.name, t.is_active
+        FROM tenants t
+        WHERE t.slug = p_slug AND t.is_active = TRUE
+        LIMIT 1;
+    PERFORM set_config('app.resolving_tenant_slug', '', true);
+END;
 $$;
 
 DO $$
@@ -104,7 +111,20 @@ ALTER TABLE trip_events FORCE ROW LEVEL SECURITY;
 
 -- 5. Políticas de aislamiento por current_setting('app.tenant_id', true)::uuid
 DROP POLICY IF EXISTS rls_tenants_isolation ON tenants;
-CREATE POLICY rls_tenants_isolation ON tenants
+DROP POLICY IF EXISTS rls_tenants_select ON tenants;
+DROP POLICY IF EXISTS rls_tenants_write ON tenants;
+CREATE POLICY rls_tenants_select ON tenants
+    FOR SELECT
+    USING (
+        id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+        OR (
+            NULLIF(current_setting('app.tenant_id', true), '') IS NULL
+            AND slug = NULLIF(current_setting('app.resolving_tenant_slug', true), '')
+            AND is_active = TRUE
+        )
+    );
+CREATE POLICY rls_tenants_write ON tenants
+    FOR ALL
     USING (id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
     WITH CHECK (id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 

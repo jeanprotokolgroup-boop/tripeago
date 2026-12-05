@@ -22,8 +22,13 @@
             <a href="{{ route('login') }}" class="px-5 py-2.5 rounded-full bg-light-surface border border-light-outline-variant text-azul-caribe text-sm font-semibold hover:bg-aqua-tint">
                 Ir al Login normal
             </a>
-            <a href="http://localhost:8001/docs" target="_blank" class="px-5 py-2.5 rounded-full bg-azul-caribe text-blanco text-sm font-semibold hover:bg-aqua-deep">
-                Swagger Python (:8001)
+            @php
+                $pyPublicDocs = str_contains((string) config('services.python.url'), 'api-python:8001')
+                    ? 'http://localhost:8001/docs'
+                    : rtrim((string) config('services.python.url'), '/') . '/docs';
+            @endphp
+            <a href="{{ $pyPublicDocs }}" target="_blank" class="px-5 py-2.5 rounded-full bg-azul-caribe text-blanco text-sm font-semibold hover:bg-aqua-deep">
+                Swagger Python
             </a>
         </div>
     </section>
