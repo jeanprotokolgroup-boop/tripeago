@@ -15,40 +15,29 @@ class DriverController
     public function dashboard(): View
     {
         $profile = ['user' => session('user'), 'driver_profile' => session('driver_profile'), 'vehicle' => session('vehicle')];
-        $activeTrip = null;
-        $availableTrips = [];
-        $history = [];
 
-        try {
-            $meResp = $this->clients->node()->get('/api/auth/me');
-            if ($meResp->successful()) {
-                $profile = $meResp->json();
-                session([
-                    'user' => $profile['user'],
-                    'driver_profile' => $profile['driver_profile'] ?? null,
-                    'vehicle' => $profile['vehicle'] ?? null,
-                ]);
-            }
+        $responses = $this->clients->parallel([
+            'me' => ['service' => 'node', 'path' => '/api/auth/me'],
+            'active' => ['service' => 'node', 'path' => '/api/trips/active/current'],
+            'available' => ['service' => 'node', 'path' => '/api/trips/available'],
+            'history' => ['service' => 'node', 'path' => '/api/trips/history?limit=15'],
+            'socket' => ['service' => 'node', 'method' => 'post', 'path' => '/api/auth/socket-token'],
+        ]);
 
-            $activeResp = $this->clients->node()->get('/api/trips/active/current');
-            if ($activeResp->successful()) {
-                $activeTrip = $activeResp->json('trip');
-            }
-
-            if (!$activeTrip && ($profile['driver_profile']['approval_status'] ?? '') === 'approved') {
-                $availResp = $this->clients->node()->get('/api/trips/available');
-                if ($availResp->successful()) {
-                    $availableTrips = $availResp->json('trips', []);
-                }
-            }
-
-            $histResp = $this->clients->node()->get('/api/trips/history?limit=15');
-            if ($histResp->successful()) {
-                $history = $histResp->json('trips', []);
-            }
-        } catch (\Throwable) {
-            // renderizar con lo disponible
+        if ($responses['me']) {
+            $profile = $responses['me']->json();
+            session([
+                'user' => $profile['user'],
+                'driver_profile' => $profile['driver_profile'] ?? null,
+                'vehicle' => $profile['vehicle'] ?? null,
+            ]);
         }
+
+        $activeTrip = $responses['active']?->json('trip');
+        $availableTrips = (!$activeTrip && ($profile['driver_profile']['approval_status'] ?? '') === 'approved')
+            ? ($responses['available']?->json('trips', []) ?? [])
+            : [];
+        $history = $responses['history']?->json('trips', []) ?? [];
 
         return view('driver.dashboard', [
             'user' => $profile['user'],
@@ -57,7 +46,7 @@ class DriverController
             'activeTrip' => $activeTrip,
             'availableTrips' => $availableTrips,
             'history' => $history,
-            'socketToken' => $this->clients->fetchSocketToken(),
+            'socketToken' => $responses['socket']?->json('socket_token'),
             'wsUrl' => config('services.node.public_ws_url'),
         ]);
     }

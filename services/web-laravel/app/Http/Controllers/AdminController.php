@@ -13,58 +13,27 @@ class AdminController
 
     private function fetchBcvRate(): float
     {
-        try {
-            $r = $this->clients->python()->get('/fares/rate');
-            if ($r->successful()) {
-                return (float) ($r->json('rate') ?? 47.00);
-            }
-        } catch (\Throwable) {
-            // fallback
-        }
-        return 47.00;
+        return $this->clients->getCachedBcvRate();
     }
 
     /** Pantalla 10 Figma: Central TripeaGo Admin — Mapa en vivo, Vueltas en monitoreo, Alertas y Panas por aprobar */
     public function dashboard(): View
     {
-        $activeTrips = [];
-        $drivers = [];
-        $metrics = null;
-        $alerts = [];
-
-        try {
-            $rTrips = $this->clients->node()->get('/api/admin/trips/active');
-            if ($rTrips->successful()) {
-                $activeTrips = $rTrips->json('trips', []);
-            }
-            $rDrivers = $this->clients->node()->get('/api/admin/drivers');
-            if ($rDrivers->successful()) {
-                $drivers = $rDrivers->json('drivers', []);
-            }
-        } catch (\Throwable) {
-            // parcial
-        }
-
-        try {
-            $rMetrics = $this->clients->python()->get('/analytics/metrics');
-            if ($rMetrics->successful()) {
-                $metrics = $rMetrics->json();
-            }
-            $rAlerts = $this->clients->python()->get('/analytics/alerts?limit=30');
-            if ($rAlerts->successful()) {
-                $alerts = $rAlerts->json('alerts', []);
-            }
-        } catch (\Throwable) {
-            // tolerante a caída temporal de Python
-        }
+        $responses = $this->clients->parallel([
+            'trips' => ['service' => 'node', 'path' => '/api/admin/trips/active'],
+            'drivers' => ['service' => 'node', 'path' => '/api/admin/drivers'],
+            'metrics' => ['service' => 'python', 'path' => '/analytics/metrics'],
+            'alerts' => ['service' => 'python', 'path' => '/analytics/alerts?limit=30'],
+            'socket' => ['service' => 'node', 'method' => 'post', 'path' => '/api/auth/socket-token'],
+        ]);
 
         return view('admin.dashboard', [
             'user' => session('user'),
-            'activeTrips' => $activeTrips,
-            'drivers' => $drivers,
-            'metrics' => $metrics,
-            'alerts' => $alerts,
-            'socketToken' => $this->clients->fetchSocketToken(),
+            'activeTrips' => $responses['trips']?->json('trips', []) ?? [],
+            'drivers' => $responses['drivers']?->json('drivers', []) ?? [],
+            'metrics' => $responses['metrics']?->json(),
+            'alerts' => $responses['alerts']?->json('alerts', []) ?? [],
+            'socketToken' => $responses['socket']?->json('socket_token'),
             'wsUrl' => config('services.node.public_ws_url'),
         ]);
     }
@@ -129,24 +98,15 @@ class AdminController
     /** Pantalla 10e Figma: Reportes Financieros y Operativos — CU-18 */
     public function reportes(): View
     {
-        $metrics = null;
-        $ranking = [];
-        try {
-            $rM = $this->clients->python()->get('/analytics/metrics');
-            if ($rM->successful()) {
-                $metrics = $rM->json();
-            }
-            $rR = $this->clients->python()->get('/analytics/drivers/ranking?limit=15');
-            if ($rR->successful()) {
-                $ranking = $rR->json('ranking', []);
-            }
-        } catch (\Throwable) {
-        }
+        $responses = $this->clients->parallel([
+            'metrics' => ['service' => 'python', 'path' => '/analytics/metrics'],
+            'ranking' => ['service' => 'python', 'path' => '/analytics/drivers/ranking?limit=15'],
+        ]);
 
         return view('admin.reportes', [
             'user' => session('user'),
-            'metrics' => $metrics,
-            'ranking' => $ranking,
+            'metrics' => $responses['metrics']?->json(),
+            'ranking' => $responses['ranking']?->json('ranking', []) ?? [],
         ]);
     }
 

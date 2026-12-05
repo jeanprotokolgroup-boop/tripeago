@@ -3,13 +3,15 @@
 namespace App\Services;
 
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
  * ServiceClients — Capa única de comunicación HTTP de Laravel hacia Node (:3001) y Python (:8001).
- * Regla arquitectónica: timeout estricto de 2 segundos, cabecera X-Internal-Key,
- * sin acceso directo a PostgreSQL ni Redis.
+ * Regla arquitectónica: timeout estricto de 2 segundos en local (configurable en Render),
+ * cabecera X-Internal-Key, sin acceso directo a PostgreSQL ni Redis.
  */
 class ServiceClients
 {
@@ -53,6 +55,110 @@ class ServiceClients
             ->withHeaders($headers);
 
         return $token ? $client->withToken($token) : $client;
+    }
+
+    /**
+     * Ejecuta múltiples llamadas HTTP a Node y/o Python EN PARALELO (curl_multi via Http::pool)
+     * para reducir drásticamente la latencia total de las vistas con varios widgets.
+     *
+     * @param  array<string, array{service?:string, method?:string, path:string, data?:array, internal?:bool, auth?:bool}>  $requests
+     * @return array<string, ?Response>
+     */
+    public function parallel(array $requests, ?string $jwt = null): array
+    {
+        if ($requests === []) {
+            return [];
+        }
+
+        $token = $jwt ?? session('jwt');
+        $tenantId = session('user.tenant_id');
+        $internalKey = (string) config('services.security.internal_key');
+        $nodeUrl = (string) config('services.node.url');
+        $pythonUrl = (string) config('services.python.url');
+        $nodeTimeout = (float) config('services.node.timeout', 2.0);
+        $pythonTimeout = (float) config('services.python.timeout', 2.0);
+
+        $raw = Http::pool(function (Pool $pool) use (
+            $requests,
+            $token,
+            $tenantId,
+            $internalKey,
+            $nodeUrl,
+            $pythonUrl,
+            $nodeTimeout,
+            $pythonTimeout
+        ) {
+            $calls = [];
+            foreach ($requests as $key => $spec) {
+                $isPython = ($spec['service'] ?? 'node') === 'python';
+                $baseUrl = $isPython ? $pythonUrl : $nodeUrl;
+                $timeout = $isPython ? $pythonTimeout : $nodeTimeout;
+                $connectTimeout = $timeout <= 2.0 ? 1.5 : min(5.0, $timeout);
+                $headers = ['Accept' => 'application/json'];
+
+                if ($spec['internal'] ?? $isPython) {
+                    $headers['X-Internal-Key'] = $internalKey;
+                }
+                if ($isPython && $tenantId) {
+                    $headers['X-Tenant-Id'] = (string) $tenantId;
+                }
+
+                $pending = $pool->as((string) $key)
+                    ->baseUrl($baseUrl)
+                    ->timeout($timeout)
+                    ->connectTimeout($connectTimeout)
+                    ->withHeaders($headers);
+
+                if ($token && ($spec['auth'] ?? true)) {
+                    $pending = $pending->withToken($token);
+                }
+
+                $method = strtolower((string) ($spec['method'] ?? 'get'));
+                $path = (string) ($spec['path'] ?? '/');
+                $data = $spec['data'] ?? [];
+
+                $calls[] = $method === 'post'
+                    ? $pending->post($path, $data)
+                    : $pending->get($path, $data);
+            }
+
+            return $calls;
+        });
+
+        $results = [];
+        foreach ($requests as $key => $_) {
+            $item = $raw[$key] ?? null;
+            $results[$key] = ($item instanceof Response && $item->successful()) ? $item : null;
+        }
+
+        return $results;
+    }
+
+    /**
+     * Obtiene la tasa BCV desde Python y la cachea 5 minutos en caché local de archivo
+     * para evitar un viaje HTTP extra en cada vista.
+     */
+    public function getCachedBcvRate(): float
+    {
+        $cached = Cache::get('tripeago_bcv_rate');
+        if (is_numeric($cached) && (float) $cached > 0) {
+            return (float) $cached;
+        }
+
+        try {
+            $resp = $this->python()->get('/fares/rate');
+            if ($resp->successful()) {
+                $rate = (float) ($resp->json('rate') ?? 47.00);
+                if ($rate > 0) {
+                    Cache::put('tripeago_bcv_rate', $rate, now()->addMinutes(5));
+                    return $rate;
+                }
+            }
+        } catch (\Throwable) {
+            // fallback tasa BCV
+        }
+
+        return 47.00;
     }
 
     /**

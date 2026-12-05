@@ -1,4 +1,5 @@
 """FareService — Cotización de viajes (CU-04): Venezuela 422, Haversine, OSRM, BCV y caché Redis."""
+import asyncio
 from typing import Any
 from fastapi import HTTPException
 
@@ -97,16 +98,20 @@ class FareService:
         assert_venezuela(o_lat, o_lng, "coordenadas de origen")
         assert_venezuela(d_lat, d_lng, "coordenadas de destino")
 
-        # Ruta OSRM (con caché Redis -> fallback Haversine)
-        route_data = cache_service.get_route(tenant_id, o_lat, o_lng, d_lat, d_lng)
-        if route_data:
-            cache_hits["route"] = True
-        else:
-            route_data = await external_clients.get_route(o_lat, o_lng, d_lat, d_lng)
-            cache_service.set_route(tenant_id, o_lat, o_lng, d_lat, d_lng, route_data)
+        # Ruta OSRM + Tasa BCV en paralelo (con caché Redis -> fallback automático)
+        async def _resolve_route() -> tuple[dict[str, Any], bool]:
+            cached_route = cache_service.get_route(tenant_id, o_lat, o_lng, d_lat, d_lng)
+            if cached_route:
+                return cached_route, True
+            fresh_route = await external_clients.get_route(o_lat, o_lng, d_lat, d_lng)
+            cache_service.set_route(tenant_id, o_lat, o_lng, d_lat, d_lng, fresh_route)
+            return fresh_route, False
 
-        # Tasa BCV (con caché Redis -> fallback contingencia)
-        bcv_data, bcv_cached = await self.get_bcv_rate(tenant_id)
+        (route_data, route_cached), (bcv_data, bcv_cached) = await asyncio.gather(
+            _resolve_route(),
+            self.get_bcv_rate(tenant_id),
+        )
+        cache_hits["route"] = route_cached
         cache_hits["bcv_rate"] = bcv_cached
         bcv_rate = float(bcv_data["rate"])
 

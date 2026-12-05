@@ -31,6 +31,7 @@ RUN apk add --no-cache \
         echo "opcache.enable_cli=1"; \
         echo "opcache.memory_consumption=128"; \
         echo "opcache.max_accelerated_files=10000"; \
+        echo "opcache.revalidate_freq=60"; \
     } > /usr/local/etc/php/conf.d/99-tripeago-opcache.ini
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -48,8 +49,11 @@ COPY . .
 RUN composer dump-autoload --optimize --no-dev \
     && npm run build \
     && mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache/data storage/logs bootstrap/cache \
-    && chmod -R 775 storage bootstrap/cache
+    && chmod -R 775 storage bootstrap/cache \
+    && php artisan view:cache
+
+ENV PHP_CLI_SERVER_WORKERS=6
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "php artisan serve --host=0.0.0.0 --port=${PORT:-8000}"]
+CMD ["sh", "-c", "php artisan config:cache && cd public && exec php -S 0.0.0.0:${PORT:-8000} ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"]

@@ -22,8 +22,7 @@ class DashboardController
 
     public function passenger(): View|RedirectResponse
     {
-        $activeTrip = null;
-        $bcvRate = 47.00;
+        $bcvRate = $this->clients->getCachedBcvRate();
 
         try {
             $activeResp = $this->clients->node()->get('/api/trips/active/current');
@@ -33,15 +32,6 @@ class DashboardController
             }
         } catch (\Throwable) {
             // continuar mostrando pantalla de solicitud
-        }
-
-        try {
-            $rateResp = $this->clients->python()->get('/fares/rate');
-            if ($rateResp->successful()) {
-                $bcvRate = (float) ($rateResp->json('rate') ?? 47.00);
-            }
-        } catch (\Throwable) {
-            // fallback tasa BCV
         }
 
         return view('passenger.dashboard', [

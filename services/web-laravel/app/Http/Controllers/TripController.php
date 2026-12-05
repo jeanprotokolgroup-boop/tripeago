@@ -66,32 +66,22 @@ class TripController
     /** CU-05 / CU-06 / CU-07: Seguimiento en vivo por WSS (socket_token 5 min) + Cancelación + Calificación */
     public function show(string $id): View|RedirectResponse
     {
-        try {
-            $resp = $this->clients->node()->get("/api/trips/{$id}");
-        } catch (\Throwable) {
+        $responses = $this->clients->parallel([
+            'trip' => ['service' => 'node', 'path' => "/api/trips/{$id}"],
+            'route' => ['service' => 'python', 'path' => "/analytics/trips/{$id}/route"],
+            'socket' => ['service' => 'node', 'method' => 'post', 'path' => '/api/auth/socket-token'],
+        ]);
+
+        if (!$responses['trip']) {
             return redirect()->route('passenger.dashboard')->with('error', 'No se pudo consultar el viaje.');
-        }
-
-        if (!$resp->successful()) {
-            return redirect()->route('passenger.dashboard')->with('error', ServiceClients::extractError($resp, 'Viaje no encontrado.'));
-        }
-
-        $routePoints = [];
-        try {
-            $routeResp = $this->clients->python()->get("/analytics/trips/{$id}/route");
-            if ($routeResp->successful()) {
-                $routePoints = $routeResp->json('points', []);
-            }
-        } catch (\Throwable) {
-            // opcional si Python no responde
         }
 
         return view('passenger.trip', [
             'user' => session('user'),
-            'trip' => $resp->json('trip'),
-            'lastPosition' => $resp->json('last_position'),
-            'routePoints' => $routePoints,
-            'socketToken' => $this->clients->fetchSocketToken(),
+            'trip' => $responses['trip']->json('trip'),
+            'lastPosition' => $responses['trip']->json('last_position'),
+            'routePoints' => $responses['route']?->json('points', []) ?? [],
+            'socketToken' => $responses['socket']?->json('socket_token'),
             'wsUrl' => config('services.node.public_ws_url'),
         ]);
     }
@@ -140,21 +130,16 @@ class TripController
     /** CU-08 & CU-02: Historial de viajes y edición de perfil */
     public function history(): View
     {
-        $trips = [];
-        $profile = ['user' => session('user')];
+        $responses = $this->clients->parallel([
+            'history' => ['service' => 'node', 'path' => '/api/trips/history'],
+            'me' => ['service' => 'node', 'path' => '/api/auth/me'],
+        ]);
 
-        try {
-            $histResp = $this->clients->node()->get('/api/trips/history');
-            if ($histResp->successful()) {
-                $trips = $histResp->json('trips', []);
-            }
-            $meResp = $this->clients->node()->get('/api/auth/me');
-            if ($meResp->successful()) {
-                $profile = $meResp->json();
-                session(['user' => $profile['user']]);
-            }
-        } catch (\Throwable) {
-            // renderizar vista con los datos disponibles
+        $trips = $responses['history']?->json('trips', []) ?? [];
+        $profile = ['user' => session('user')];
+        if ($responses['me']) {
+            $profile = $responses['me']->json();
+            session(['user' => $profile['user']]);
         }
 
         return view('passenger.history', [

@@ -16,24 +16,15 @@ class DemoController
      */
     public function index(): View
     {
-        $nodeHealth = ['status' => 'unreachable', 'postgres' => 'unknown', 'redis' => 'unknown'];
-        $pythonHealth = ['status' => 'unreachable', 'postgres' => 'unknown', 'redis' => 'unknown'];
+        $responses = $this->clients->parallel([
+            'node' => ['service' => 'node', 'path' => '/health', 'auth' => false],
+            'python' => ['service' => 'python', 'path' => '/health', 'auth' => false, 'internal' => false],
+        ]);
 
-        try {
-            $rNode = $this->clients->node()->get('/health');
-            if ($rNode->successful()) {
-                $nodeHealth = $rNode->json();
-            }
-        } catch (\Throwable) {
-        }
-
-        try {
-            $rPy = $this->clients->python()->get('/health');
-            if ($rPy->successful()) {
-                $pythonHealth = $rPy->json();
-            }
-        } catch (\Throwable) {
-        }
+        $nodeHealth = $responses['node']?->json()
+            ?? ['status' => 'unreachable', 'postgres' => 'unknown', 'redis' => 'unknown'];
+        $pythonHealth = $responses['python']?->json()
+            ?? ['status' => 'unreachable', 'postgres' => 'unknown', 'redis' => 'unknown'];
 
         $demoAccounts = [
             [
