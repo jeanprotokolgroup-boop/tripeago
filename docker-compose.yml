@@ -21,6 +21,7 @@ services:
       - ./database/migrations/002_rls_policies.sql:/docker-entrypoint-initdb.d/02_rls_policies.sql:ro
       - ./database/migrations/003_seed_tripeago_ve.sql:/docker-entrypoint-initdb.d/03_seed_tripeago_ve.sql:ro
       - ./database/migrations/004_demo_seed_pzo.sql:/docker-entrypoint-initdb.d/04_demo_seed_pzo.sql:ro
+      - ./database/migrations/005_user_avatar.sql:/docker-entrypoint-initdb.d/05_user_avatar.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tripeago_owner} -d ${POSTGRES_DB:-tripeago}"]
       interval: 5s

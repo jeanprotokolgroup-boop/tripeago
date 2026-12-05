@@ -200,7 +200,12 @@
                 <div class="flex items-center gap-2.5 shrink-0">
                     @yield('header-extra')
                     <div class="hidden md:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-light-surface text-azul-caribe">
-                        <span class="w-6 h-6 rounded-full bg-aqua-soft text-aqua-deep text-[11px] font-extrabold inline-flex items-center justify-center">{{ $initials }}</span>
+                        @if (!empty($navUser['avatar_url']))
+                            <img src="{{ $navUser['avatar_url'] }}" alt="{{ $navUser['full_name'] ?? 'Perfil' }}"
+                                 class="w-6 h-6 rounded-full object-cover border border-aqua-splash shrink-0">
+                        @else
+                            <span class="w-6 h-6 rounded-full bg-aqua-soft text-aqua-deep text-[11px] font-extrabold inline-flex items-center justify-center">{{ $initials }}</span>
+                        @endif
                         <span class="text-[13px] font-semibold max-w-[160px] truncate">{{ $navUser['full_name'] ?? $navUser['email'] }}</span>
                     </div>
                     <form method="POST" action="{{ route('logout') }}">

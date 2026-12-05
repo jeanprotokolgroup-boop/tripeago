@@ -25,7 +25,10 @@ psql "${PG_OWNER_URL}" -v ON_ERROR_STOP=1 -f database/migrations/002_rls_policie
 echo "=== [3/4] Aplicando 003_seed_tripeago_ve.sql (TripeaGo Venezuela) ==="
 psql "${PG_OWNER_URL}" -v ON_ERROR_STOP=1 -f database/migrations/003_seed_tripeago_ve.sql
 
-echo "=== [4/4] Aplicando 004_demo_seed_pzo.sql (Dataset Demo Puerto Ordaz / Alta Vista) ==="
+echo "=== [4/5] Aplicando 004_demo_seed_pzo.sql (Dataset Demo Puerto Ordaz / Alta Vista) ==="
 psql "${PG_OWNER_URL}" -v ON_ERROR_STOP=1 -f database/migrations/004_demo_seed_pzo.sql
+
+echo "=== [5/5] Aplicando 005_user_avatar.sql (Avatar personalizado en users) ==="
+psql "${PG_OWNER_URL}" -v ON_ERROR_STOP=1 -f database/migrations/005_user_avatar.sql
 
 echo "=== Migraciones y Seed aplicados con éxito ==="

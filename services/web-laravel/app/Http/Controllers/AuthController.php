@@ -109,21 +109,36 @@ class AuthController
         return redirect()->route('dashboard')->with('success', $msg);
     }
 
-    /** CU-02: Actualizar perfil vía Node */
+    /** CU-02: Actualizar perfil (datos personales y/o foto/avatar) vía Node */
     public function updateProfile(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'full_name' => ['required', 'string', 'min:3', 'max:150'],
-            'phone' => ['nullable', 'string', 'max:40'],
-            'password' => ['nullable', 'string', 'min:6'],
+            'full_name' => ['sometimes', 'required', 'string', 'min:3', 'max:150'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'password' => ['sometimes', 'nullable', 'string', 'min:6'],
+            'avatar_url' => ['sometimes', 'nullable', 'string', 'max:220000'],
         ]);
 
+        $payload = [];
+        if (array_key_exists('full_name', $validated)) {
+            $payload['full_name'] = $validated['full_name'];
+        }
+        if (array_key_exists('phone', $validated)) {
+            $payload['phone'] = $validated['phone'] ?? '';
+        }
+        if (!empty($validated['password'])) {
+            $payload['password'] = $validated['password'];
+        }
+        if (array_key_exists('avatar_url', $validated)) {
+            $payload['avatar_url'] = $validated['avatar_url'] ?? '';
+        }
+
+        if ($payload === []) {
+            return back()->with('error', 'No se enviaron cambios para guardar.');
+        }
+
         try {
-            $resp = $this->clients->node()->patch('/api/auth/me', array_filter([
-                'full_name' => $validated['full_name'],
-                'phone' => $validated['phone'] ?? '',
-                'password' => $validated['password'] ?? null,
-            ], static fn ($v) => $v !== null));
+            $resp = $this->clients->node()->patch('/api/auth/me', $payload);
         } catch (\Throwable) {
             return back()->with('error', 'Timeout actualizando el perfil.');
         }
@@ -133,7 +148,11 @@ class AuthController
         }
 
         session(['user' => $resp->json('user')]);
-        return back()->with('success', 'Perfil actualizado con éxito.');
+        $msg = (array_key_exists('avatar_url', $payload) && count($payload) === 1)
+            ? ($payload['avatar_url'] !== '' ? '¡Tu foto de perfil quedó guardada!' : 'Foto de perfil restablecida a tus iniciales.')
+            : 'Perfil actualizado con éxito.';
+
+        return back()->with('success', $msg);
     }
 
     public function logout(Request $request): RedirectResponse

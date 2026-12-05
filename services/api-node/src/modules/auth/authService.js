@@ -70,7 +70,7 @@ export const authService = {
       const userRes = await client.query(
         `INSERT INTO users (tenant_id, email, password_hash, full_name, phone, role)
          VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, tenant_id, email, full_name, phone, role, is_active, created_at`,
+         RETURNING id, tenant_id, email, full_name, phone, role, avatar_url, is_active, created_at`,
         [resolvedTenantId, normalizedEmail, passwordHash, full_name.trim(), phone || null, role]
       );
       const user = userRes.rows[0];
@@ -120,7 +120,7 @@ export const authService = {
 
     const result = await withTenant(resolvedTenantId, async (client) => {
       const userRes = await client.query(
-        `SELECT id, tenant_id, email, password_hash, full_name, phone, role, is_active
+        `SELECT id, tenant_id, email, password_hash, full_name, phone, role, avatar_url, is_active
          FROM users
          WHERE email = $1
          LIMIT 1`,
@@ -190,7 +190,7 @@ export const authService = {
   async getProfile(tenantId, userId) {
     return withTenant(tenantId, async (client) => {
       const userRes = await client.query(
-        `SELECT u.id, u.tenant_id, u.email, u.full_name, u.phone, u.role, u.is_active, u.created_at,
+        `SELECT u.id, u.tenant_id, u.email, u.full_name, u.phone, u.role, u.avatar_url, u.is_active, u.created_at,
                 t.name AS tenant_name, t.slug AS tenant_slug
          FROM users u
          JOIN tenants t ON t.id = u.tenant_id
@@ -226,9 +226,9 @@ export const authService = {
   },
 
   /**
-   * CU-02: Actualizar perfil de usuario
+   * CU-02: Actualizar perfil de usuario (incluye foto de perfil o avatar generado)
    */
-  async updateProfile(tenantId, userId, { full_name, phone, password }) {
+  async updateProfile(tenantId, userId, { full_name, phone, password, avatar_url }) {
     return withTenant(tenantId, async (client) => {
       const fields = [];
       const values = [];
@@ -247,6 +247,30 @@ export const authService = {
         fields.push(`password_hash = $${idx++}`);
         values.push(hash);
       }
+      if (avatar_url !== undefined) {
+        const cleanAvatar = typeof avatar_url === 'string' ? avatar_url.trim() : '';
+        if (cleanAvatar === '') {
+          fields.push(`avatar_url = $${idx++}`);
+          values.push(null);
+        } else {
+          const validPrefix = /^data:image\/(jpeg|jpg|png|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(cleanAvatar);
+          if (!validPrefix || cleanAvatar.length > 220000) {
+            const err = new Error('Imagen de perfil inválida o supera el tamaño máximo permitido (150 KB).');
+            err.status = 422;
+            throw err;
+          }
+          if (cleanAvatar.toLowerCase().startsWith('data:image/svg+xml;base64,')) {
+            const decoded = Buffer.from(cleanAvatar.split(',')[1], 'base64').toString('utf8');
+            if (/<script|\bon[a-z]+\s*=|javascript:/i.test(decoded)) {
+              const err = new Error('Contenido SVG no permitido.');
+              err.status = 422;
+              throw err;
+            }
+          }
+          fields.push(`avatar_url = $${idx++}`);
+          values.push(cleanAvatar);
+        }
+      }
       if (fields.length === 0) {
         const err = new Error('No se enviaron campos válidos para actualizar');
         err.status = 422;
@@ -257,7 +281,7 @@ export const authService = {
       const res = await client.query(
         `UPDATE users SET ${fields.join(', ')}
          WHERE id = $${idx}
-         RETURNING id, tenant_id, email, full_name, phone, role, is_active, updated_at`,
+         RETURNING id, tenant_id, email, full_name, phone, role, avatar_url, is_active, updated_at`,
         values
       );
       return res.rows[0];
@@ -364,7 +388,7 @@ export const authService = {
       const userRes = await client.query(
         `INSERT INTO users (tenant_id, email, password_hash, full_name, phone, role, is_active)
          VALUES ($1, $2, $3, $4, $5, $6, TRUE)
-         RETURNING id, tenant_id, email, full_name, phone, role, is_active, created_at`,
+         RETURNING id, tenant_id, email, full_name, phone, role, avatar_url, is_active, created_at`,
         [tenantId, normalizedEmail, passwordHash, full_name.trim(), phone ? phone.trim() : null, role]
       );
       const user = userRes.rows[0];
