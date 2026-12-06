@@ -280,13 +280,79 @@
                     : [[oLat, oLng], [dLat, dLng]];
             }
 
+            // Devuelve el punto exacto sobre las calles reales a `targetMeters` desde el inicio
+            function pointAtDistance(polyline, targetMeters) {
+                if (!Array.isArray(polyline) || polyline.length === 0) {
+                    return { point: [0, 0], segmentIndex: 0, distanceMeters: 0, progressRatio: 0, heading: 0 };
+                }
+                if (polyline.length === 1) {
+                    return { point: polyline[0], segmentIndex: 0, distanceMeters: 0, progressRatio: 1, heading: 0 };
+                }
+                const total = Math.max(1, totalLengthMeters(polyline));
+                const clamped = Math.max(0, Math.min(total, Number(targetMeters) || 0));
+                let acc = 0;
+
+                for (let i = 0; i < polyline.length - 1; i++) {
+                    const a = polyline[i];
+                    const b = polyline[i + 1];
+                    const segLen = haversineMeters(a, b);
+                    if (acc + segLen >= clamped || i === polyline.length - 2) {
+                        const localT = segLen > 0 ? Math.max(0, Math.min(1, (clamped - acc) / segLen)) : 0;
+                        const pt = [
+                            Number((a[0] + (b[0] - a[0]) * localT).toFixed(6)),
+                            Number((a[1] + (b[1] - a[1]) * localT).toFixed(6)),
+                        ];
+                        return {
+                            point: pt,
+                            segmentIndex: i,
+                            distanceMeters: clamped,
+                            progressRatio: Math.max(0, Math.min(1, clamped / total)),
+                            heading: computeBearing(a, b),
+                        };
+                    }
+                    acc += segLen;
+                }
+                const last = polyline[polyline.length - 1];
+                const prev = polyline[polyline.length - 2];
+                return {
+                    point: last,
+                    segmentIndex: polyline.length - 2,
+                    distanceMeters: total,
+                    progressRatio: 1,
+                    heading: computeBearing(prev, last),
+                };
+            }
+
+            // Devuelve todos los vértices/curvas reales de calle entre startMeters y endMeters
+            function slicePolylineBetweenDistances(polyline, startMeters, endMeters) {
+                if (!Array.isArray(polyline) || polyline.length < 2) return polyline || [];
+                const fromD = Math.max(0, Number(startMeters) || 0);
+                const toD = Math.max(fromD, Number(endMeters) || 0);
+                const startPt = pointAtDistance(polyline, fromD);
+                const endPt = pointAtDistance(polyline, toD);
+                const pts = [startPt.point];
+
+                let acc = 0;
+                for (let i = 0; i < polyline.length - 1; i++) {
+                    acc += haversineMeters(polyline[i], polyline[i + 1]);
+                    if (acc > fromD + 0.5 && acc < toD - 0.5) {
+                        pts.push(polyline[i + 1]);
+                    }
+                }
+                pts.push(endPt.point);
+                return pts;
+            }
+
             return {
                 haversineMeters,
+                totalLengthMeters,
                 computeBearing,
                 resamplePolyline,
                 projectOntoPolyline,
                 slicePolylineUpTo,
                 slicePolylineBetween,
+                pointAtDistance,
+                slicePolylineBetweenDistances,
                 animateMarker,
                 ensureStreetPolyline,
             };

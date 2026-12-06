@@ -108,13 +108,35 @@
                             </button>
                         </form>
                     @elseif ($activeTrip['status'] === 'in_progress')
-                        <div class="p-3.5 rounded-2xl bg-aqua-tint border border-aqua-splash space-y-2 text-xs">
-                            <div class="flex items-center justify-between font-bold text-aqua-deep">
-                                <span>Telemetría GPS cada 4 s (WSS)</span>
+                        <div class="p-3.5 rounded-2xl bg-aqua-tint border border-aqua-splash space-y-2.5 text-xs">
+                            <div class="flex items-center justify-between gap-2 font-bold text-aqua-deep">
+                                <span>Telemetría GPS en vivo (WSS)</span>
                                 <span id="driver-wss-status">Conectando...</span>
                             </div>
-                            <div id="driver-gps-log" class="text-[11px] font-mono text-grafito/80">Iniciando emisión GPS...</div>
-                            <div class="flex flex-wrap gap-2 pt-1">
+
+                            <!-- Selector de fuente GPS: Simulador por calles reales vs GPS real del dispositivo -->
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="inline-flex rounded-full bg-light-surface border border-light-outline-variant p-0.5">
+                                    <button type="button" data-gps-mode="sim" onclick="setGpsMode('sim')"
+                                            class="gps-mode-btn px-3 py-1 rounded-full text-[11px] font-bold bg-azul-caribe text-blanco cursor-pointer transition">
+                                        Simulador en calles
+                                    </button>
+                                    <button type="button" data-gps-mode="real" onclick="setGpsMode('real')"
+                                            class="gps-mode-btn px-3 py-1 rounded-full text-[11px] font-bold text-azul-caribe hover:bg-aqua-tint cursor-pointer transition">
+                                        GPS Real
+                                    </button>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" id="driver-sim-toggle" onclick="toggleSimulation()"
+                                            class="px-2.5 py-1 rounded-full bg-light-surface border border-aqua-splash text-azul-caribe font-bold text-[11px] cursor-pointer">
+                                        ⏸ Pausar
+                                    </button>
+                                    <span id="driver-sim-progress" class="font-bold text-azul-caribe tabular-nums text-[11px]">0% • 0.0 km</span>
+                                </div>
+                            </div>
+
+                            <div id="driver-gps-log" class="text-[11px] font-mono text-grafito/80">Preparando ruta por calles reales...</div>
+                            <div class="flex flex-wrap gap-2 pt-0.5">
                                 <button type="button" onclick="simulateSpeeding()" class="px-3 py-1 rounded-full bg-amarillo-sol text-on-warning font-bold cursor-pointer">
                                     Simular 122 km/h (alerta)
                                 </button>
@@ -306,33 +328,54 @@ let streetPath = activeTrip
         ? plannedPolylineInitial
         : [[activeTrip.origin_lat, activeTrip.origin_lng], [activeTrip.destination_lat, activeTrip.destination_lng]])
     : [];
-let simTrack = routeUtils ? routeUtils.resamplePolyline(streetPath, 65) : streetPath;
+let streetReady = streetPath.length >= 3;
+let simDistanceMeters = 0;
+let simPaused = false;
+let gpsMode = 'sim';
 let plannedLine = null;
 let traveledLine = null;
-let simStep = 0;
 let socket = null;
 let lastProj = null;
+
+function updateSimProgressLabel() {
+    const el = document.getElementById('driver-sim-progress');
+    if (!el || !routeUtils || streetPath.length < 2) return;
+    const totalLen = Math.max(1, routeUtils.totalLengthMeters(streetPath));
+    const pct = Math.max(0, Math.min(100, Math.round((simDistanceMeters / totalLen) * 100)));
+    el.textContent = `${pct}% • ${(simDistanceMeters / 1000).toFixed(1)} / ${(totalLen / 1000).toFixed(1)} km`;
+}
+
+function syncFromRouteHistory() {
+    if (!activeTrip || !routeUtils || streetPath.length < 2) return;
+    const totalLen = routeUtils.totalLengthMeters(streetPath);
+    if (routePoints && routePoints.length > 0) {
+        const lastPt = routePoints[routePoints.length - 1];
+        const p = routeUtils.projectOntoPolyline(lastPt.lat, lastPt.lng, streetPath);
+        if (p.distanceMeters <= 150) {
+            lastProj = p;
+            simDistanceMeters = p.progressRatio * totalLen;
+            driverMarker.setLatLng(p.point);
+            traveledLine?.setLatLngs(routeUtils.slicePolylineBetweenDistances(streetPath, 0, simDistanceMeters));
+            updateSimProgressLabel();
+            return;
+        }
+    }
+    simDistanceMeters = 0;
+    lastProj = routeUtils.pointAtDistance(streetPath, 0);
+    driverMarker.setLatLng(streetPath[0]);
+    traveledLine?.setLatLngs([streetPath[0]]);
+    updateSimProgressLabel();
+}
 
 if (activeTrip) {
     L.circleMarker([activeTrip.origin_lat, activeTrip.origin_lng], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#176078', fillOpacity: 1 }).addTo(map).bindPopup('Origen');
     L.circleMarker([activeTrip.destination_lat, activeTrip.destination_lng], { radius: 9, color: '#fff', weight: 2.5, fillColor: '#E34245', fillOpacity: 1 }).addTo(map).bindPopup('Destino');
 
     plannedLine = L.polyline(streetPath, { color: '#176078', weight: 5, opacity: 0.7, dashArray: '8 6' }).addTo(map);
-    const initialTrail = (routePoints || []).length > 0
-        ? routePoints.map(p => [p.lat, p.lng])
-        : [[activeTrip.origin_lat, activeTrip.origin_lng]];
-    traveledLine = L.polyline(initialTrail, { color: '#00E5FF', weight: 6, opacity: 0.95 }).addTo(map);
+    traveledLine = L.polyline([streetPath[0]], { color: '#00E5FF', weight: 6, opacity: 0.95 }).addTo(map);
 
-    if (routePoints && routePoints.length > 0) {
-        const lastPt = routePoints[routePoints.length - 1];
-        driverMarker.setLatLng([lastPt.lat, lastPt.lng]);
-        if (routeUtils && streetPath.length >= 2) {
-            lastProj = routeUtils.projectOntoPolyline(lastPt.lat, lastPt.lng, streetPath);
-            if (lastProj.distanceMeters <= 120) {
-                traveledLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, lastProj));
-                simStep = Math.min(simTrack.length - 1, Math.max(0, Math.round(lastProj.progressRatio * (simTrack.length - 1))));
-            }
-        }
+    if (streetReady) {
+        syncFromRouteHistory();
     }
     map.fitBounds(plannedLine.getBounds(), { padding: [50, 50] });
 
@@ -346,40 +389,44 @@ if (activeTrip) {
         ).then((resolved) => {
             if (Array.isArray(resolved) && resolved.length >= 2) {
                 streetPath = resolved;
-                simTrack = routeUtils.resamplePolyline(streetPath, 65);
+                streetReady = true;
                 plannedLine.setLatLngs(streetPath);
                 map.fitBounds(plannedLine.getBounds(), { padding: [50, 50] });
-                if (lastProj) {
-                    const p = routeUtils.projectOntoPolyline(lastProj.point[0], lastProj.point[1], streetPath);
-                    lastProj = p;
-                    simStep = Math.min(simTrack.length - 1, Math.max(0, Math.round(p.progressRatio * (simTrack.length - 1))));
-                    if (p.distanceMeters <= 120) {
-                        traveledLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, p));
-                    }
+                syncFromRouteHistory();
+                if (socket && socket.connected && activeTrip.status === 'in_progress' && gpsMode === 'sim' && !simPaused) {
+                    setTimeout(() => emitStreetStep(), 400);
                 }
             }
         });
     }
 }
 
-function sendGpsPoint(lat, lng, speedKmh = 42.0, heading = 210.0) {
-    if (!socket || !activeTrip || activeTrip.status !== 'in_progress') return;
-
-    if (routeUtils && streetPath.length >= 2 && traveledLine) {
-        const proj = routeUtils.projectOntoPolyline(lat, lng, streetPath);
-        if (proj.distanceMeters <= 120) {
-            const segment = lastProj ? routeUtils.slicePolylineBetween(streetPath, lastProj, proj) : [proj.point];
-            routeUtils.animateMarker(driverMarker, segment, 1200);
-            traveledLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, proj));
-            lastProj = proj;
-        } else {
-            driverMarker.setLatLng([lat, lng]);
-            traveledLine.addLatLng([lat, lng]);
-        }
-    } else {
-        driverMarker.setLatLng([lat, lng]);
-        traveledLine?.addLatLng([lat, lng]);
+function setGpsMode(mode) {
+    gpsMode = mode === 'real' ? 'real' : 'sim';
+    document.querySelectorAll('.gps-mode-btn').forEach(btn => {
+        const active = btn.getAttribute('data-gps-mode') === gpsMode;
+        btn.className = active
+            ? 'gps-mode-btn px-3 py-1 rounded-full text-[11px] font-bold bg-azul-caribe text-blanco cursor-pointer transition'
+            : 'gps-mode-btn px-3 py-1 rounded-full text-[11px] font-bold text-azul-caribe hover:bg-aqua-tint cursor-pointer transition';
+    });
+    const toggleBtn = document.getElementById('driver-sim-toggle');
+    if (toggleBtn) toggleBtn.classList.toggle('hidden', gpsMode === 'real');
+    const logEl = document.getElementById('driver-gps-log');
+    if (logEl) {
+        logEl.textContent = gpsMode === 'real'
+            ? 'Modo GPS Real activo: usando ubicación física del dispositivo...'
+            : 'Modo Simulador en calles activo: siguiendo ruta real OSRM...';
     }
+}
+
+function toggleSimulation() {
+    simPaused = !simPaused;
+    const btn = document.getElementById('driver-sim-toggle');
+    if (btn) btn.textContent = simPaused ? '▶ Reanudar' : '⏸ Pausar';
+}
+
+function emitGpsPayload(lat, lng, speedKmh = 42.0, heading = 210.0, tag = 'GPS en vía') {
+    if (!socket || !activeTrip || activeTrip.status !== 'in_progress') return;
     map.panTo([lat, lng], { animate: true });
 
     const payload = {
@@ -394,28 +441,50 @@ function sendGpsPoint(lat, lng, speedKmh = 42.0, heading = 210.0) {
         const logEl = document.getElementById('driver-gps-log');
         if (logEl) {
             logEl.textContent = ack?.ok
-                ? `GPS en vía (${payload.lat}, ${payload.lng}) @ ${speedKmh.toFixed(0)} km/h • Rumbo ${Math.round(heading)}° — ${new Date().toLocaleTimeString()}`
+                ? `${tag} (${payload.lat}, ${payload.lng}) @ ${speedKmh.toFixed(0)} km/h • Rumbo ${Math.round(heading)}° — ${new Date().toLocaleTimeString()}`
                 : `Error GPS: ${ack?.error || 'sin respuesta'}`;
         }
     });
 }
 
+function sendGpsPoint(lat, lng, speedKmh = 42.0, heading = 210.0) {
+    if (!socket || !activeTrip || activeTrip.status !== 'in_progress') return;
+
+    if (routeUtils && streetPath.length >= 2 && traveledLine) {
+        const proj = routeUtils.projectOntoPolyline(lat, lng, streetPath);
+        if (proj.distanceMeters <= 150) {
+            const segment = lastProj ? routeUtils.slicePolylineBetween(streetPath, lastProj, proj) : [proj.point];
+            routeUtils.animateMarker(driverMarker, segment, 2300);
+            traveledLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, proj));
+            lastProj = proj;
+        } else {
+            driverMarker.setLatLng([lat, lng]);
+            traveledLine.addLatLng([lat, lng]);
+        }
+    } else {
+        driverMarker.setLatLng([lat, lng]);
+        traveledLine?.addLatLng([lat, lng]);
+    }
+    emitGpsPayload(lat, lng, speedKmh, heading, 'GPS real');
+}
+
 function simulateSpeeding() {
-    if (!activeTrip) return;
-    const track = simTrack.length >= 2 ? simTrack : streetPath;
-    const midIdx = Math.max(0, Math.floor(track.length / 2));
-    const pt = track[midIdx] || [activeTrip.origin_lat, activeTrip.origin_lng];
-    const nextPt = track[Math.min(track.length - 1, midIdx + 1)] || pt;
-    const hdg = routeUtils ? routeUtils.computeBearing(pt, nextPt) : 180;
-    sendGpsPoint(pt[0], pt[1], 122.5, hdg);
+    if (!activeTrip || !routeUtils || streetPath.length < 2) return;
+    const totalLen = routeUtils.totalLengthMeters(streetPath);
+    const cur = routeUtils.pointAtDistance(streetPath, Math.min(totalLen, Math.max(80, simDistanceMeters)));
+    driverMarker.setLatLng(cur.point);
+    emitGpsPayload(cur.point[0], cur.point[1], 122.5, cur.heading, 'ALERTA velocidad');
 }
 
 function simulateDeviation() {
-    if (!activeTrip) return;
-    const track = simTrack.length >= 2 ? simTrack : streetPath;
-    const midIdx = Math.max(0, Math.floor(track.length / 2));
-    const pt = track[midIdx] || [activeTrip.origin_lat, activeTrip.origin_lng];
-    sendGpsPoint(pt[0] + 0.0085, pt[1] + 0.0085, 48.0, 90);
+    if (!activeTrip || !routeUtils || streetPath.length < 2) return;
+    const totalLen = routeUtils.totalLengthMeters(streetPath);
+    const cur = routeUtils.pointAtDistance(streetPath, Math.min(totalLen, Math.max(80, simDistanceMeters)));
+    const devLat = cur.point[0] + 0.0075;
+    const devLng = cur.point[1] + 0.0075;
+    driverMarker.setLatLng([devLat, devLng]);
+    traveledLine?.addLatLng([devLat, devLng]);
+    emitGpsPayload(devLat, devLng, 48.0, 90, 'ALERTA desvío');
 }
 
 if (socketToken && typeof io !== 'undefined') {
@@ -423,7 +492,12 @@ if (socketToken && typeof io !== 'undefined') {
     socket.on('connect', () => {
         const stEl = document.getElementById('driver-wss-status');
         if (stEl) stEl.textContent = '● WSS Activo';
-        if (activeTrip) socket.emit('trip:join', { trip_id: activeTrip.id });
+        if (activeTrip) {
+            socket.emit('trip:join', { trip_id: activeTrip.id });
+            if (activeTrip.status === 'in_progress' && gpsMode === 'sim' && !simPaused && streetReady) {
+                setTimeout(() => emitStreetStep(), 600);
+            }
+        }
     });
     socket.on('trip:requested', () => {
         if (!activeTrip) window.location.reload();
@@ -431,45 +505,57 @@ if (socketToken && typeof io !== 'undefined') {
 
     if (activeTrip && activeTrip.status === 'in_progress') {
         setInterval(() => {
-            if (navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(
-                    (pos) => {
-                        const { latitude, longitude, speed, heading } = pos.coords;
-                        if (latitude >= 0.6 && latitude <= 12.2 && longitude >= -73.4 && longitude <= -59.8) {
-                            sendGpsPoint(latitude, longitude, speed ? speed * 3.6 : 38.0, heading || 180);
-                        } else {
-                            emitStreetStep();
-                        }
-                    },
-                    () => emitStreetStep(),
-                    { timeout: 2000 }
-                );
-            } else {
+            if (gpsMode === 'real') {
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(
+                        (pos) => {
+                            const { latitude, longitude, speed, heading } = pos.coords;
+                            if (latitude >= 0.6 && latitude <= 12.2 && longitude >= -73.4 && longitude <= -59.8) {
+                                sendGpsPoint(latitude, longitude, speed ? speed * 3.6 : 38.0, heading || 180);
+                            } else {
+                                const logEl = document.getElementById('driver-gps-log');
+                                if (logEl) logEl.textContent = 'GPS del dispositivo fuera de Venezuela; usa Simulador en calles.';
+                            }
+                        },
+                        () => {
+                            const logEl = document.getElementById('driver-gps-log');
+                            if (logEl) logEl.textContent = 'Sin señal GPS del dispositivo; cambia a Simulador en calles.';
+                        },
+                        { enableHighAccuracy: true, timeout: 2200 }
+                    );
+                }
+            } else if (!simPaused && streetReady) {
                 emitStreetStep();
             }
-        }, 4000);
+        }, 2500);
     }
 }
 
 function emitStreetStep() {
-    if (!activeTrip || activeTrip.status !== 'in_progress') return;
-    const track = (simTrack && simTrack.length >= 2) ? simTrack : streetPath;
-    if (!track || track.length < 2) return;
+    if (!activeTrip || activeTrip.status !== 'in_progress' || !routeUtils || streetPath.length < 2) return;
+    const totalLen = Math.max(1, routeUtils.totalLengthMeters(streetPath));
+    const stepMeters = Math.max(45, Math.min(110, totalLen / 32));
 
-    simStep = simStep + 1;
-    if (simStep >= track.length) {
-        simStep = 0;
-        lastProj = null;
-        traveledLine?.setLatLngs([track[0]]);
+    let prevDist = simDistanceMeters;
+    if (prevDist >= totalLen - 1) {
+        prevDist = 0;
+        simDistanceMeters = 0;
+        traveledLine?.setLatLngs([streetPath[0]]);
     }
-    const curr = track[simStep];
-    const prev = track[Math.max(0, simStep - 1)];
-    const next = track[Math.min(track.length - 1, simStep + 1)];
-    const heading = routeUtils
-        ? routeUtils.computeBearing(curr === next ? prev : curr, next)
-        : 205;
-    const speed = 34 + (simStep % 14);
-    sendGpsPoint(curr[0], curr[1], speed, heading);
+
+    const nextDist = Math.min(totalLen, prevDist + stepMeters);
+    const cur = routeUtils.pointAtDistance(streetPath, nextDist);
+    const segment = routeUtils.slicePolylineBetweenDistances(streetPath, prevDist, cur.distanceMeters);
+
+    simDistanceMeters = cur.distanceMeters;
+    lastProj = cur;
+
+    routeUtils.animateMarker(driverMarker, segment, 2300);
+    traveledLine?.setLatLngs(routeUtils.slicePolylineBetweenDistances(streetPath, 0, cur.distanceMeters));
+    updateSimProgressLabel();
+
+    const speed = 34 + (Math.round(cur.distanceMeters / 40) % 14);
+    emitGpsPayload(cur.point[0], cur.point[1], speed, cur.heading, 'Simulador en calles');
 }
 </script>
 @endpush

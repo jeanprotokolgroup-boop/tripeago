@@ -385,8 +385,7 @@ if (document.getElementById('trip-live-map')) {
         color: '#176078', weight: 5, opacity: 0.65, dashArray: '8 6'
     }).addTo(map);
 
-    const trailCoords = (routePoints || []).map(p => [p.lat, p.lng]);
-    const trailLine = L.polyline(trailCoords.length ? trailCoords : [[trip.origin_lat, trip.origin_lng]], {
+    const trailLine = L.polyline([[trip.origin_lat, trip.origin_lng]], {
         color: '#00E5FF', weight: 6, opacity: 0.95
     }).addTo(map);
 
@@ -396,9 +395,11 @@ if (document.getElementById('trip-live-map')) {
     function rebuildTrailFromHistory(lat, lng) {
         if (!routeUtils || streetPath.length < 2) return null;
         const proj = routeUtils.projectOntoPolyline(lat, lng, streetPath);
-        if (proj.distanceMeters <= 120) {
+        if (proj.distanceMeters <= 150) {
             trailLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, proj));
             lastProj = proj;
+        } else if (Array.isArray(routePoints) && routePoints.length > 0) {
+            trailLine.setLatLngs(routePoints.map(p => [p.lat, p.lng]));
         }
         return proj;
     }
@@ -413,11 +414,11 @@ if (document.getElementById('trip-live-map')) {
 
         if (routeUtils && streetPath.length >= 2) {
             const proj = routeUtils.projectOntoPolyline(lat, lng, streetPath);
-            if (proj.distanceMeters <= 120) {
+            if (proj.distanceMeters <= 150) {
                 const animPts = (!isFirst && lastProj)
                     ? routeUtils.slicePolylineBetween(streetPath, lastProj, proj)
                     : [proj.point];
-                routeUtils.animateMarker(driverMarker, animPts, isFirst ? 0 : 1400);
+                routeUtils.animateMarker(driverMarker, animPts, isFirst ? 0 : 2300);
                 trailLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, proj));
                 lastProj = proj;
 
@@ -461,7 +462,7 @@ if (document.getElementById('trip-live-map')) {
                 plannedLine.setLatLngs(streetPath);
                 if (lastPosition && lastPosition.lat && lastPosition.lng) {
                     const p = rebuildTrailFromHistory(lastPosition.lat, lastPosition.lng);
-                    if (p && driverMarker) driverMarker.setLatLng(p.point);
+                    if (p && p.distanceMeters <= 150 && driverMarker) driverMarker.setLatLng(p.point);
                 } else {
                     map.fitBounds(plannedLine.getBounds(), { padding: [55, 55] });
                 }
