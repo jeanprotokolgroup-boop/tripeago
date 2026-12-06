@@ -37,6 +37,8 @@ Route::middleware(['jwt'])->group(function () {
     Route::middleware(['jwt:passenger'])->prefix('passenger')->name('passenger.')->group(function () {
         Route::get('/', [DashboardController::class, 'passenger'])->name('dashboard');
         Route::post('/quote', [TripController::class, 'quote'])->name('quote');
+        Route::get('/places/search', [TripController::class, 'searchPlaces'])->name('places.search');
+        Route::get('/places/reverse', [TripController::class, 'reversePlace'])->name('places.reverse');
         Route::post('/trips', [TripController::class, 'store'])->name('trips.store');
         Route::get('/trips/{id}', [TripController::class, 'show'])->name('trips.show');
         Route::post('/trips/{id}/cancel', [TripController::class, 'cancel'])->name('trips.cancel');

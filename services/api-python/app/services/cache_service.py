@@ -87,6 +87,20 @@ class CacheService:
         digest = hashlib.sha256(query.strip().lower().encode("utf-8")).hexdigest()[:20]
         return self.set(tenant_id, f"cache:geocode:{digest}", data, TTL_GEOCODE)
 
+    def get_places_search(self, tenant_id: str, query: str) -> Optional[list[dict[str, Any]]]:
+        digest = hashlib.sha256(query.strip().lower().encode("utf-8")).hexdigest()[:20]
+        return self.get(tenant_id, f"cache:places:{digest}")
+
+    def set_places_search(self, tenant_id: str, query: str, data: list[dict[str, Any]]) -> bool:
+        digest = hashlib.sha256(query.strip().lower().encode("utf-8")).hexdigest()[:20]
+        return self.set(tenant_id, f"cache:places:{digest}", data, TTL_GEOCODE)
+
+    def get_reverse_geocode(self, tenant_id: str, lat: float, lng: float) -> Optional[dict[str, Any]]:
+        return self.get(tenant_id, f"cache:rev:{lat:.4f},{lng:.4f}")
+
+    def set_reverse_geocode(self, tenant_id: str, lat: float, lng: float, data: dict[str, Any]) -> bool:
+        return self.set(tenant_id, f"cache:rev:{lat:.4f},{lng:.4f}", data, TTL_GEOCODE)
+
     def get_route(
         self, tenant_id: str, o_lat: float, o_lng: float, d_lat: float, d_lng: float
     ) -> Optional[dict[str, Any]]:

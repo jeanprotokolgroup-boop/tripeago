@@ -30,6 +30,26 @@ async def geocode_address(
     return await fare_service.geocode_address(auth.tenant_id, q)
 
 
+@router.get("/autocomplete")
+async def autocomplete_places(
+    q: str = Query(..., min_length=2, description="Calle, sector o localidad en Venezuela"),
+    limit: int = Query(default=6, ge=1, le=10),
+    auth: AuthContext = Depends(verify_jwt_or_internal),
+):
+    """Sugerencias de calles, avenidas y localidades para Origen/Destino."""
+    return await fare_service.search_places(auth.tenant_id, q, limit=limit)
+
+
+@router.get("/reverse")
+async def reverse_geocode_coords(
+    lat: float = Query(...),
+    lng: float = Query(...),
+    auth: AuthContext = Depends(verify_jwt_or_internal),
+):
+    """Resuelve nombre de calle y localidad para unas coordenadas GPS dentro de Venezuela."""
+    return await fare_service.reverse_geocode(auth.tenant_id, lat, lng)
+
+
 @router.get("/route")
 async def get_street_route(
     origin_lat: float = Query(...),

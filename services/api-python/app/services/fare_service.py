@@ -67,6 +67,27 @@ class FareService:
         cache_service.set_geocode(tenant_id, query, fresh)
         return {**fresh, "cached": False}
 
+    async def search_places(self, tenant_id: str, query: str, limit: int = 6) -> dict[str, Any]:
+        clean = query.strip()
+        if len(clean) < 2:
+            return {"query": clean, "results": [], "cached": False}
+        cached = cache_service.get_places_search(tenant_id, clean)
+        if cached is not None:
+            return {"query": clean, "results": cached[:limit], "cached": True}
+        results = await external_clients.search_places(clean, limit=limit)
+        if results:
+            cache_service.set_places_search(tenant_id, clean, results)
+        return {"query": clean, "results": results, "cached": False}
+
+    async def reverse_geocode(self, tenant_id: str, lat: float, lng: float) -> dict[str, Any]:
+        assert_venezuela(lat, lng, "coordenadas GPS")
+        cached = cache_service.get_reverse_geocode(tenant_id, lat, lng)
+        if cached:
+            return {**cached, "cached": True}
+        fresh = await external_clients.reverse_geocode(lat, lng)
+        cache_service.set_reverse_geocode(tenant_id, lat, lng, fresh)
+        return {**fresh, "cached": False}
+
     async def get_route_data(
         self,
         tenant_id: str,

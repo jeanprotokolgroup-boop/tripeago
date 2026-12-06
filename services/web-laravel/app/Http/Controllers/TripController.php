@@ -35,6 +35,49 @@ class TripController
         }
     }
 
+    /** Autocompletado de calles, sectores y localidades vía Python */
+    public function searchPlaces(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->query('q', ''));
+        $limit = max(1, min(10, (int) $request->query('limit', 6)));
+        if (mb_strlen($q) < 2) {
+            return response()->json(['query' => $q, 'results' => []]);
+        }
+
+        try {
+            $resp = $this->clients->python()->get('/fares/autocomplete', [
+                'q' => $q,
+                'limit' => $limit,
+            ]);
+            if ($resp->successful()) {
+                return response()->json($resp->json(), 200);
+            }
+        } catch (\Throwable) {
+            // degradación silenciosa para usar catálogo local en cliente
+        }
+
+        return response()->json(['query' => $q, 'results' => []]);
+    }
+
+    /** Geocodificación inversa de coordenadas GPS -> nombre de calle y localidad */
+    public function reversePlace(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'lat' => ['required', 'numeric'],
+            'lng' => ['required', 'numeric'],
+        ]);
+
+        try {
+            $resp = $this->clients->python()->get('/fares/reverse', [
+                'lat' => $validated['lat'],
+                'lng' => $validated['lng'],
+            ]);
+            return response()->json($resp->json(), $resp->status());
+        } catch (\Throwable) {
+            return response()->json(['error' => 'No se pudo resolver la localidad'], 504);
+        }
+    }
+
     /** CU-03: Crear solicitud de viaje vía Node */
     public function store(Request $request): RedirectResponse
     {

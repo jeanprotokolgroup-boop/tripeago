@@ -24,49 +24,73 @@
             <form id="trip-form" method="POST" action="{{ route('passenger.trips.store') }}" class="flex flex-col gap-4">
                 @csrf
 
-                <!-- Punto de recogida actual (Figma aqua-tint box) -->
-                <div class="flex flex-col gap-2 px-3.5 py-3 rounded-xl bg-aqua-tint border border-aqua-splash">
-                    <div class="flex items-center gap-2.5">
-                        <span class="material-symbols-outlined text-azul-caribe text-[20px]">radio_button_checked</span>
+                <!-- Punto de recogida actual (Figma aqua-tint box + autocompletado + localidad GPS) -->
+                <div class="relative flex flex-col gap-2 px-3.5 py-3 rounded-xl bg-aqua-tint border border-aqua-splash">
+                    <div class="flex items-start gap-2.5">
+                        <span class="material-symbols-outlined text-azul-caribe text-[20px] mt-1">radio_button_checked</span>
                         <div class="flex-1 min-w-0">
-                            <p class="text-[11px] font-semibold text-aqua-deep">¿Dónde te buscamos?</p>
-                            <input id="origin_address" name="origin_address" type="text" required
+                            <p class="text-[11px] font-semibold text-aqua-deep">¿Dónde te buscamos? (escribe calle o lugar)</p>
+                            <input id="origin_address" name="origin_address" type="text" required autocomplete="off"
+                                   placeholder="Ej. Av. Guayana, Alta Vista, Orinokia..."
                                    value="{{ old('origin_address', 'C.C. Orinokia Mall, Alta Vista, Puerto Ordaz') }}"
-                                   class="w-full bg-transparent text-sm font-medium text-light-on-surface focus:outline-none">
+                                   class="w-full bg-white/75 rounded-lg px-2.5 py-1.5 mt-0.5 text-sm font-medium text-light-on-surface border border-aqua-splash/60 focus:bg-white focus:border-azul-caribe focus:outline-none">
                         </div>
-                        <button type="button" onclick="setPickMode('origin')"
-                                class="text-[13px] font-semibold text-azul-caribe px-2.5 py-1 rounded-lg hover:bg-aqua-soft shrink-0 cursor-pointer">
-                            Cambiar
-                        </button>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="useMyDeviceGps()" title="Usar mi GPS actual"
+                                    class="inline-flex items-center gap-1 text-[11px] font-bold text-aqua-deep bg-white/85 px-2 py-1.5 rounded-lg border border-aqua-splash hover:bg-aqua-soft cursor-pointer">
+                                <span class="material-symbols-outlined text-[14px]">my_location</span>
+                                <span>Mi GPS</span>
+                            </button>
+                            <button type="button" onclick="setPickMode('origin')" title="Marcar origen en el mapa"
+                                    class="text-[12px] font-semibold text-azul-caribe px-2 py-1.5 rounded-lg hover:bg-aqua-soft cursor-pointer">
+                                Mapa
+                            </button>
+                        </div>
                     </div>
+
+                    <!-- Dropdown sugerencias de calles y localidades (Origen) -->
+                    <div id="origin-suggestions" class="hidden absolute left-0 right-0 top-[74px] z-40 rounded-2xl bg-light-surface border border-aqua-splash shadow-xl max-h-60 overflow-y-auto divide-y divide-light-outline-variant"></div>
+
                     <div class="grid grid-cols-2 gap-2">
                         <input id="origin_lat" name="origin_lat" type="number" step="0.000001" required value="{{ old('origin_lat', 8.2974) }}"
                                class="rounded-lg bg-white/80 border border-aqua-splash/60 px-2.5 py-1 text-[11px] tabular-nums">
                         <input id="origin_lng" name="origin_lng" type="number" step="0.000001" required value="{{ old('origin_lng', -62.7421) }}"
                                class="rounded-lg bg-white/80 border border-aqua-splash/60 px-2.5 py-1 text-[11px] tabular-nums">
                     </div>
+                    <p class="flex items-center gap-1 text-[11px] font-semibold text-aqua-deep truncate">
+                        <span class="material-symbols-outlined text-[14px] shrink-0">pin_drop</span>
+                        <span id="origin-locality-label" class="truncate">Localidad GPS: Alta Vista, Puerto Ordaz</span>
+                    </p>
                 </div>
 
-                <!-- Campo ¿Pa' dónde agarrás? -->
-                <div class="flex flex-col gap-1.5">
+                <!-- Campo ¿Pa' dónde agarrás? (autocompletado + localidad GPS) -->
+                <div class="relative flex flex-col gap-1.5">
                     <div class="flex items-center justify-between">
-                        <span class="text-[13px] font-semibold text-azul-caribe">Pa' donde vamos</span>
+                        <span class="text-[13px] font-semibold text-azul-caribe">Pa' donde vamos (escribe calle o destino)</span>
                         <button type="button" onclick="setPickMode('destination')" class="text-[11px] font-semibold text-rojo-cta hover:underline cursor-pointer">
                             Marcar destino en mapa
                         </button>
                     </div>
                     <div class="relative flex items-center">
                         <span class="material-symbols-outlined absolute left-3.5 text-rojo-gotrip text-[22px]">location_on</span>
-                        <input id="destination_address" name="destination_address" type="text" required
-                               placeholder="¿Pa' dónde agarrás?" value="{{ old('destination_address', 'Aeropuerto Manuel Carlos Piar, Puerto Ordaz') }}"
+                        <input id="destination_address" name="destination_address" type="text" required autocomplete="off"
+                               placeholder="Escribe calle, sector o lugar (ej. Paseo Caroní, Unare...)" value="{{ old('destination_address', 'Aeropuerto Manuel Carlos Piar, Puerto Ordaz') }}"
                                class="w-full pl-11 pr-4 py-3 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-base text-light-on-surface focus:bg-light-surface focus:border-azul-caribe focus:ring-2 focus:ring-aqua-splash/40 focus:outline-none">
                     </div>
+
+                    <!-- Dropdown sugerencias de calles y localidades (Destino) -->
+                    <div id="destination-suggestions" class="hidden absolute left-0 right-0 top-[76px] z-40 rounded-2xl bg-light-surface border border-aqua-splash shadow-xl max-h-60 overflow-y-auto divide-y divide-light-outline-variant"></div>
+
                     <div class="grid grid-cols-2 gap-2">
                         <input id="destination_lat" name="destination_lat" type="number" step="0.000001" required value="{{ old('destination_lat', 8.2885) }}"
                                class="rounded-lg bg-light-surface-ivory border border-light-outline-variant px-2.5 py-1 text-[11px] tabular-nums">
                         <input id="destination_lng" name="destination_lng" type="number" step="0.000001" required value="{{ old('destination_lng', -62.7604) }}"
                                class="rounded-lg bg-light-surface-ivory border border-light-outline-variant px-2.5 py-1 text-[11px] tabular-nums">
                     </div>
+                    <p class="flex items-center gap-1 text-[11px] font-semibold text-light-on-surface-variant truncate">
+                        <span class="material-symbols-outlined text-[14px] text-rojo-cta shrink-0">location_city</span>
+                        <span id="destination-locality-label" class="truncate">Localidad GPS: Aeropuerto / Unare, Puerto Ordaz</span>
+                    </p>
                 </div>
 
                 <!-- Destinos frecuentes (Alta Vista, Puerto Ordaz, Edo. Bolívar) -->
@@ -151,24 +175,41 @@
 
 @push('scripts')
 <script>
+const SEARCH_URL = "{{ route('passenger.places.search') }}";
+const REVERSE_URL = "{{ route('passenger.places.reverse') }}";
+
+// Catálogo instantáneo local de calles y localidades (Ciudad Guayana / Puerto Ordaz / VE)
+const QUICK_PLACES = [
+    { label: "C.C. Orinokia Mall, Alta Vista, Puerto Ordaz", locality: "Alta Vista, Puerto Ordaz", lat: 8.2974, lng: -62.7421 },
+    { label: "C.C. Alta Vista I y II, Puerto Ordaz", locality: "Alta Vista, Puerto Ordaz", lat: 8.2953, lng: -62.7418 },
+    { label: "Plaza Monumento CVG, Alta Vista, Puerto Ordaz", locality: "Alta Vista, Puerto Ordaz", lat: 8.2989, lng: -62.7405 },
+    { label: "Av. Guayana (Alta Vista), Puerto Ordaz", locality: "Alta Vista, Puerto Ordaz", lat: 8.2928, lng: -62.7462 },
+    { label: "Av. Las Américas, Alta Vista Norte, Puerto Ordaz", locality: "Alta Vista Norte, Puerto Ordaz", lat: 8.3016, lng: -62.7392 },
+    { label: "Carrera Nekuima, Alta Vista Sur, Puerto Ordaz", locality: "Alta Vista Sur, Puerto Ordaz", lat: 8.2942, lng: -62.7438 },
+    { label: "Paseo Caroní, Unare II, Puerto Ordaz", locality: "Unare II, Puerto Ordaz", lat: 8.2795, lng: -62.7712 },
+    { label: "Unare I / Redoma de Unare, Puerto Ordaz", locality: "Unare I, Puerto Ordaz", lat: 8.2827, lng: -62.7654 },
+    { label: "Aeropuerto Manuel Carlos Piar, Puerto Ordaz", locality: "Aeropuerto / Unare, Puerto Ordaz", lat: 8.2885, lng: -62.7604 },
+    { label: "Los Olivos / Av. Atlántico, Puerto Ordaz", locality: "Los Olivos, Puerto Ordaz", lat: 8.2852, lng: -62.7524 },
+    { label: "Villa Colombia, Puerto Ordaz", locality: "Villa Colombia, Puerto Ordaz", lat: 8.2896, lng: -62.7495 },
+    { label: "Villa Alianza, Puerto Ordaz", locality: "Villa Alianza, Puerto Ordaz", lat: 8.2998, lng: -62.7315 },
+    { label: "Chilemex, Puerto Ordaz", locality: "Chilemex, Puerto Ordaz", lat: 8.3055, lng: -62.7250 },
+    { label: "Castillito, Av. Principal, Puerto Ordaz", locality: "Castillito, Puerto Ordaz", lat: 8.3135, lng: -62.7128 },
+    { label: "UNEG / Av. Atlántico, Puerto Ordaz", locality: "Villa Asia / Atlántico, Puerto Ordaz", lat: 8.2742, lng: -62.7429 },
+    { label: "UCAB Guayana, Puerto Ordaz", locality: "Cachamay / UCAB, Puerto Ordaz", lat: 8.2991, lng: -62.7197 },
+    { label: "Hospital Uyapar, Puerto Ordaz", locality: "Villa Brasil, Puerto Ordaz", lat: 8.2947, lng: -62.7278 },
+    { label: "Parque La Llovizna, Ciudad Guayana", locality: "La Llovizna, Puerto Ordaz", lat: 8.3089, lng: -62.6714 },
+    { label: "San Félix Centro / Plaza Bolívar, Ciudad Guayana", locality: "San Félix, Ciudad Guayana", lat: 8.3746, lng: -62.6486 },
+];
+
 let pickMode = 'destination';
 const map = L.map('passenger-map').setView([8.2950, -62.7480], 15);
 window.tripeagoAttachMapLayers(map, {
     onGeocode: (geo) => {
         const { lat, lng } = geo.center;
         const label = geo.name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-        if (pickMode === 'origin') {
-            document.getElementById('origin_lat').value = lat.toFixed(6);
-            document.getElementById('origin_lng').value = lng.toFixed(6);
-            document.getElementById('origin_address').value = label;
-            originMarker.setLatLng([lat, lng]).setPopupContent(`Origen: ${label}`);
-            pickMode = 'destination';
-        } else {
-            document.getElementById('destination_lat').value = lat.toFixed(6);
-            document.getElementById('destination_lng').value = lng.toFixed(6);
-            document.getElementById('destination_address').value = label;
-            destMarker.setLatLng([lat, lng]).setPopupContent(`Destino: ${label}`);
-        }
+        const locality = extractLocalityFromText(label);
+        setPointFields(pickMode, label, lat, lng, locality);
+        if (pickMode === 'origin') pickMode = 'destination';
         map.setView([lat, lng], 15);
         requestQuote();
     }
@@ -178,6 +219,77 @@ const originMarker = L.circleMarker([8.2974, -62.7421], { radius: 10, color: '#F
 const destMarker = L.circleMarker([8.2885, -62.7604], { radius: 11, color: '#FFFFFF', weight: 3.5, fillColor: '#E34245', fillOpacity: 1 }).addTo(map).bindPopup('Destino: Aeropuerto PZO');
 let routeLine = L.polyline([[8.2974, -62.7421], [8.2885, -62.7604]], { color: '#00E5FF', weight: 6, opacity: 0.95 }).addTo(map);
 
+function normalizeStr(s) {
+    return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function extractLocalityFromText(text) {
+    const parts = (text || '').split(',').map(p => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+        return parts.slice(-2).join(', ');
+    }
+    return text || 'Puerto Ordaz';
+}
+
+function setPointFields(kind, addressLabel, lat, lng, locality) {
+    const isOrigin = kind === 'origin';
+    const addrEl = document.getElementById(isOrigin ? 'origin_address' : 'destination_address');
+    const latEl = document.getElementById(isOrigin ? 'origin_lat' : 'destination_lat');
+    const lngEl = document.getElementById(isOrigin ? 'origin_lng' : 'destination_lng');
+    const locEl = document.getElementById(isOrigin ? 'origin-locality-label' : 'destination-locality-label');
+    const marker = isOrigin ? originMarker : destMarker;
+
+    addrEl.value = addressLabel;
+    latEl.value = Number(lat).toFixed(6);
+    lngEl.value = Number(lng).toFixed(6);
+    if (locEl) {
+        locEl.textContent = `Localidad GPS: ${locality || extractLocalityFromText(addressLabel)}`;
+    }
+    marker.setLatLng([Number(lat), Number(lng)]).setPopupContent(`${isOrigin ? 'Origen' : 'Destino'}: ${addressLabel}`);
+}
+
+async function resolveLocalityForCoords(kind, lat, lng) {
+    const isOrigin = kind === 'origin';
+    const addrEl = document.getElementById(isOrigin ? 'origin_address' : 'destination_address');
+    const locEl = document.getElementById(isOrigin ? 'origin-locality-label' : 'destination-locality-label');
+    if (locEl) locEl.textContent = 'Identificando calle y localidad GPS...';
+
+    let resolved = null;
+    try {
+        const res = await fetch(`${REVERSE_URL}?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`, {
+            headers: { 'Accept': 'application/json' }
+        });
+        if (res.ok) {
+            resolved = await res.json();
+        }
+    } catch {}
+
+    // Respaldo directo Nominatim desde cliente si falla proxy
+    if (!resolved || !resolved.label) {
+        try {
+            const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=es&zoom=18`);
+            if (r.ok) {
+                const nom = await r.json();
+                const a = nom.address || {};
+                const road = a.road || a.pedestrian || nom.name || '';
+                const sector = a.neighbourhood || a.suburb || a.quarter || '';
+                const city = a.city || a.town || a.municipality || a.state || 'Venezuela';
+                const loc = [sector, city].filter(Boolean).join(', ');
+                const lbl = [road, sector, city].filter(Boolean).join(', ') || nom.display_name;
+                if (lbl) resolved = { label: lbl, locality: loc || city };
+            }
+        } catch {}
+    }
+
+    if (resolved && resolved.label) {
+        setPointFields(kind, resolved.label, lat, lng, resolved.locality || extractLocalityFromText(resolved.label));
+        addrEl.dataset.coordsResolved = '1';
+    } else {
+        const fallbackLabel = `${isOrigin ? 'Recogida' : 'Destino'} (${Number(lat).toFixed(4)}, ${Number(lng).toFixed(4)})`;
+        setPointFields(kind, fallbackLabel, lat, lng, 'Ciudad Guayana / Venezuela');
+    }
+}
+
 function setPickMode(mode) {
     pickMode = mode;
     document.getElementById('map-route-badge').textContent = mode === 'origin'
@@ -185,35 +297,166 @@ function setPickMode(mode) {
         : 'Haz clic en el mapa para fijar el DESTINO';
 }
 
-map.on('click', (e) => {
-    const { lat, lng } = e.latlng;
-    if (pickMode === 'origin') {
-        document.getElementById('origin_lat').value = lat.toFixed(6);
-        document.getElementById('origin_lng').value = lng.toFixed(6);
-        document.getElementById('origin_address').value = `Recogida (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-        originMarker.setLatLng([lat, lng]);
-        pickMode = 'destination';
-    } else {
-        document.getElementById('destination_lat').value = lat.toFixed(6);
-        document.getElementById('destination_lng').value = lng.toFixed(6);
-        document.getElementById('destination_address').value = `Destino (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-        destMarker.setLatLng([lat, lng]);
+function useMyDeviceGps() {
+    if (!navigator.geolocation) {
+        alert('Tu navegador no soporta geolocalización GPS.');
+        return;
     }
+    const locEl = document.getElementById('origin-locality-label');
+    if (locEl) locEl.textContent = 'Obteniendo ubicación GPS del dispositivo...';
+    navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+            const { latitude, longitude } = pos.coords;
+            if (latitude < 0.6 || latitude > 12.2 || longitude < -73.4 || longitude > -59.8) {
+                alert('Tu ubicación GPS actual está fuera de Venezuela. Selecciona una calle en el buscador o mapa.');
+                if (locEl) locEl.textContent = 'Localidad GPS: Alta Vista, Puerto Ordaz';
+                return;
+            }
+            setPointFields('origin', `Ubicación GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`, latitude, longitude, 'Identificando localidad...');
+            map.setView([latitude, longitude], 16);
+            await resolveLocalityForCoords('origin', latitude, longitude);
+            requestQuote();
+        },
+        () => {
+            alert('No se pudo obtener tu GPS. Puedes escribir la calle o marcar en el mapa.');
+            if (locEl) locEl.textContent = 'Localidad GPS: Alta Vista, Puerto Ordaz';
+        },
+        { enableHighAccuracy: true, timeout: 6000 }
+    );
+}
+
+map.on('click', async (e) => {
+    const { lat, lng } = e.latlng;
+    const targetKind = pickMode;
+    setPointFields(targetKind, `Identificando calle (${lat.toFixed(4)}, ${lng.toFixed(4)})...`, lat, lng, 'Buscando localidad...');
+    if (targetKind === 'origin') pickMode = 'destination';
+    await resolveLocalityForCoords(targetKind, lat, lng);
     requestQuote();
 });
 
 function applyPreset(oAddr, oLat, oLng, dAddr, dLat, dLng) {
-    document.getElementById('origin_address').value = oAddr;
-    document.getElementById('origin_lat').value = oLat;
-    document.getElementById('origin_lng').value = oLng;
-    document.getElementById('destination_address').value = dAddr;
-    document.getElementById('destination_lat').value = dLat;
-    document.getElementById('destination_lng').value = dLng;
-    originMarker.setLatLng([oLat, oLng]);
-    destMarker.setLatLng([dLat, dLng]);
+    setPointFields('origin', oAddr, oLat, oLng, extractLocalityFromText(oAddr));
+    setPointFields('destination', dAddr, dLat, dLng, extractLocalityFromText(dAddr));
     map.fitBounds([[oLat, oLng], [dLat, dLng]], { padding: [50, 50] });
     requestQuote();
 }
+
+function setupPlaceAutocomplete(kind) {
+    const isOrigin = kind === 'origin';
+    const input = document.getElementById(isOrigin ? 'origin_address' : 'destination_address');
+    const dropdown = document.getElementById(isOrigin ? 'origin-suggestions' : 'destination-suggestions');
+    const latInput = document.getElementById(isOrigin ? 'origin_lat' : 'destination_lat');
+    const lngInput = document.getElementById(isOrigin ? 'origin_lng' : 'destination_lng');
+    if (!input || !dropdown) return;
+
+    let timer = null;
+    let lastItems = [];
+
+    function renderList(items) {
+        lastItems = items || [];
+        if (lastItems.length === 0) {
+            dropdown.innerHTML = `<div class="px-4 py-3 text-xs text-light-on-surface-variant">Sin coincidencias exactas. Puedes marcar en el mapa.</div>`;
+            dropdown.classList.remove('hidden');
+            return;
+        }
+        dropdown.innerHTML = lastItems.map((it, idx) => `
+            <button type="button" data-idx="${idx}"
+                    class="w-full text-left px-3.5 py-2.5 hover:bg-aqua-tint flex items-start gap-2.5 cursor-pointer transition">
+                <span class="material-symbols-outlined text-[18px] mt-0.5 ${isOrigin ? 'text-azul-caribe' : 'text-rojo-cta'} shrink-0">location_on</span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[13px] font-semibold text-azul-caribe truncate">${it.label}</p>
+                    <p class="text-[11px] text-light-on-surface-variant truncate">${it.locality || 'Venezuela'} • (${Number(it.lat).toFixed(4)}, ${Number(it.lng).toFixed(4)})</p>
+                </div>
+            </button>
+        `).join('');
+        dropdown.classList.remove('hidden');
+    }
+
+    function pickItem(item) {
+        if (!item) return;
+        setPointFields(kind, item.label, item.lat, item.lng, item.locality || extractLocalityFromText(item.label));
+        dropdown.classList.add('hidden');
+        map.panTo([item.lat, item.lng], { animate: true });
+        requestQuote();
+    }
+
+    function filterLocal(q) {
+        const nq = normalizeStr(q);
+        if (!nq) return QUICK_PLACES.slice(0, 6);
+        const toks = nq.split(/\s+/).filter(Boolean);
+        return QUICK_PLACES.filter(p => {
+            const hay = normalizeStr(`${p.label} ${p.locality}`);
+            return hay.includes(nq) || toks.every(t => hay.includes(t));
+        }).slice(0, 6);
+    }
+
+    async function runSearch(q) {
+        const local = filterLocal(q);
+        renderList(local);
+        if (q.trim().length < 2) return;
+
+        try {
+            const res = await fetch(`${SEARCH_URL}?q=${encodeURIComponent(q.trim())}&limit=6`, {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (res.ok) {
+                const payload = await res.json();
+                if (Array.isArray(payload.results) && payload.results.length > 0) {
+                    renderList(payload.results);
+                    return;
+                }
+            }
+        } catch {}
+    }
+
+    input.addEventListener('focus', () => {
+        const local = filterLocal(input.value);
+        if (local.length) renderList(local);
+    });
+
+    input.addEventListener('input', () => {
+        clearTimeout(timer);
+        const q = input.value;
+        const local = filterLocal(q);
+        renderList(local);
+        timer = setTimeout(() => runSearch(q), 260);
+    });
+
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !dropdown.classList.contains('hidden') && lastItems.length > 0) {
+            e.preventDefault();
+            pickItem(lastItems[0]);
+        } else if (e.key === 'Escape') {
+            dropdown.classList.add('hidden');
+        }
+    });
+
+    dropdown.addEventListener('mousedown', (e) => {
+        const btn = e.target.closest('button[data-idx]');
+        if (!btn) return;
+        e.preventDefault();
+        pickItem(lastItems[Number(btn.dataset.idx)]);
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!dropdown.contains(e.target) && e.target !== input) {
+            dropdown.classList.add('hidden');
+        }
+    });
+
+    const onCoordEdit = async () => {
+        const lat = parseFloat(latInput.value);
+        const lng = parseFloat(lngInput.value);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        await resolveLocalityForCoords(kind, lat, lng);
+        requestQuote();
+    };
+    latInput?.addEventListener('change', onCoordEdit);
+    lngInput?.addEventListener('change', onCoordEdit);
+}
+
+setupPlaceAutocomplete('origin');
+setupPlaceAutocomplete('destination');
 
 const ICON_MAP = {
     standard: { icon: 'local_taxi', bg: 'bg-amarillo-soft', color: 'text-on-warning', badge: 'Cerquita' },
