@@ -26,16 +26,32 @@
     <!-- Cabecera de perfil del conductor (Figma 9b._datos_del_conductor) -->
     <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-light-surface border border-light-outline-variant rounded-2xl p-5 lg:p-6 shadow-xs">
         <div class="flex items-center gap-4">
-            <div class="relative shrink-0">
-                <div class="w-16 h-16 lg:w-20 lg:h-20 rounded-full bg-aqua-tint border-2 border-aqua-splash flex items-center justify-center font-headline text-2xl font-extrabold text-azul-caribe">
-                    {{ $driverInitials }}
+            <button type="button"
+                    onclick="window.tripeagoOpenAvatarStudio({ mode: 'self' })"
+                    title="Cambiar foto o elegir avatar"
+                    aria-label="Cambiar foto de perfil o avatar"
+                    class="group relative shrink-0 cursor-pointer">
+                <div class="w-16 h-16 lg:w-20 lg:h-20 rounded-full bg-aqua-tint border-2 border-aqua-splash flex items-center justify-center font-headline text-2xl font-extrabold text-azul-caribe overflow-hidden">
+                    @if (!empty($user['avatar_url']))
+                        <img src="{{ $user['avatar_url'] }}" alt="{{ $user['full_name'] ?? 'Conductor' }}" class="w-full h-full object-cover">
+                    @else
+                        <span>{{ $driverInitials }}</span>
+                    @endif
                 </div>
-                <span class="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full {{ $isOnline ? 'bg-success' : 'bg-amarillo-sol' }} border-2 border-light-surface"></span>
-            </div>
+                <span class="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-rojo-cta group-hover:bg-rojo-gotrip text-blanco flex items-center justify-center border-2 border-light-surface shadow-xs transition">
+                    <span class="material-symbols-outlined text-[15px]">photo_camera</span>
+                </span>
+            </button>
             <div class="flex flex-col gap-1">
-                <h1 class="font-headline text-2xl font-bold text-azul-caribe">{{ $user['full_name'] ?? 'Conductor' }}</h1>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="font-headline text-2xl font-bold text-azul-caribe">{{ $user['full_name'] ?? 'Conductor' }}</h1>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-surface-ivory border border-light-outline-variant text-[11px] font-semibold text-azul-caribe">
+                        <span class="w-2 h-2 rounded-full {{ $isOnline ? 'bg-success' : 'bg-amarillo-sol' }}"></span>
+                        {{ $isOnline ? 'En el ruedo' : 'Desconectado' }}
+                    </span>
+                </div>
                 <p class="text-sm text-light-on-surface-variant">Conductor Profesional TripeaGo • Flota Registrada ({{ $user['email'] ?? '' }})</p>
-                <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                <div class="flex flex-wrap items-center gap-2.5 pt-0.5">
                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full {{ $isApproved ? 'bg-aqua-tint border border-aqua-splash text-success' : 'bg-amarillo-soft text-on-warning' }} text-xs font-semibold">
                         <span class="material-symbols-outlined text-[15px]">{{ $isApproved ? 'verified' : 'pending' }}</span>
                         <span>{{ $isApproved ? 'Conductor Verificado' : 'Pendiente de aprobación' }}</span>
@@ -44,6 +60,11 @@
                         <span class="material-symbols-outlined text-[16px] text-amarillo-sol" style="font-variation-settings: 'FILL' 1;">star</span>
                         <span>{{ number_format((float) ($driverProfile['rating_avg'] ?? 5.0), 2) }} ({{ $driverProfile['rating_count'] ?? 0 }} calificaciones)</span>
                     </span>
+                    <button type="button" onclick="window.tripeagoOpenAvatarStudio({ mode: 'self' })"
+                            class="inline-flex items-center gap-1 text-xs font-bold text-rojo-cta hover:underline cursor-pointer">
+                        <span class="material-symbols-outlined text-[14px]">face_retouching_natural</span>
+                        <span>Cambiar foto o elegir avatar</span>
+                    </button>
                 </div>
             </div>
         </div>

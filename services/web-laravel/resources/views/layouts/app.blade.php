@@ -468,7 +468,10 @@
                 <!-- Controles derechos: ficha usuario + salir -->
                 <div class="flex items-center gap-2.5 shrink-0">
                     @yield('header-extra')
-                    <div class="hidden md:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-light-surface text-azul-caribe">
+                    <button type="button"
+                            onclick="window.tripeagoOpenAvatarStudio({ mode: 'self' })"
+                            title="Cambiar mi foto o avatar"
+                            class="hidden md:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-light-surface text-azul-caribe hover:bg-aqua-tint cursor-pointer transition">
                         @if (!empty($navUser['avatar_url']))
                             <img src="{{ $navUser['avatar_url'] }}" alt="{{ $navUser['full_name'] ?? 'Perfil' }}"
                                  class="w-6 h-6 rounded-full object-cover border border-aqua-splash shrink-0">
@@ -476,7 +479,8 @@
                             <span class="w-6 h-6 rounded-full bg-aqua-soft text-aqua-deep text-[11px] font-extrabold inline-flex items-center justify-center">{{ $initials }}</span>
                         @endif
                         <span class="text-[13px] font-semibold max-w-[160px] truncate">{{ $navUser['full_name'] ?? $navUser['email'] }}</span>
-                    </div>
+                        <span class="material-symbols-outlined text-[15px] text-rojo-cta">photo_camera</span>
+                    </button>
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf
                         <button type="submit" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface text-azul-caribe text-xs font-bold hover:bg-aqua-tint cursor-pointer">
@@ -536,6 +540,10 @@
                 <span class="text-[11px] font-semibold">Perfil</span>
             </a>
         </nav>
+    @endif
+
+    @if (session('user'))
+        @include('partials.avatar-studio')
     @endif
 
     @stack('scripts')

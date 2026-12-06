@@ -4,6 +4,31 @@ import { env } from '../../config/env.js';
 import { resolveTenant, withTenant } from '../../db/pool.js';
 import { redisStore } from '../../store/redisStore.js';
 
+function normalizeAndValidateAvatarUrl(avatar_url) {
+  if (avatar_url === undefined || avatar_url === null) {
+    return undefined;
+  }
+  const cleanAvatar = typeof avatar_url === 'string' ? avatar_url.trim() : '';
+  if (cleanAvatar === '') {
+    return null;
+  }
+  const validPrefix = /^data:image\/(jpeg|jpg|png|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(cleanAvatar);
+  if (!validPrefix || cleanAvatar.length > 220000) {
+    const err = new Error('Imagen de perfil inválida o supera el tamaño máximo permitido (150 KB).');
+    err.status = 422;
+    throw err;
+  }
+  if (cleanAvatar.toLowerCase().startsWith('data:image/svg+xml;base64,')) {
+    const decoded = Buffer.from(cleanAvatar.split(',')[1], 'base64').toString('utf8');
+    if (/<script|\bon[a-z]+\s*=|javascript:/i.test(decoded)) {
+      const err = new Error('Contenido SVG no permitido.');
+      err.status = 422;
+      throw err;
+    }
+  }
+  return cleanAvatar;
+}
+
 export const authService = {
   issueJwt(user) {
     return jwt.sign(
@@ -248,28 +273,9 @@ export const authService = {
         values.push(hash);
       }
       if (avatar_url !== undefined) {
-        const cleanAvatar = typeof avatar_url === 'string' ? avatar_url.trim() : '';
-        if (cleanAvatar === '') {
-          fields.push(`avatar_url = $${idx++}`);
-          values.push(null);
-        } else {
-          const validPrefix = /^data:image\/(jpeg|jpg|png|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(cleanAvatar);
-          if (!validPrefix || cleanAvatar.length > 220000) {
-            const err = new Error('Imagen de perfil inválida o supera el tamaño máximo permitido (150 KB).');
-            err.status = 422;
-            throw err;
-          }
-          if (cleanAvatar.toLowerCase().startsWith('data:image/svg+xml;base64,')) {
-            const decoded = Buffer.from(cleanAvatar.split(',')[1], 'base64').toString('utf8');
-            if (/<script|\bon[a-z]+\s*=|javascript:/i.test(decoded)) {
-              const err = new Error('Contenido SVG no permitido.');
-              err.status = 422;
-              throw err;
-            }
-          }
-          fields.push(`avatar_url = $${idx++}`);
-          values.push(cleanAvatar);
-        }
+        const validatedAvatar = normalizeAndValidateAvatarUrl(avatar_url);
+        fields.push(`avatar_url = $${idx++}`);
+        values.push(validatedAvatar);
       }
       if (fields.length === 0) {
         const err = new Error('No se enviaron campos válidos para actualizar');
@@ -349,7 +355,7 @@ export const authService = {
         where = 'WHERE u.role = $1';
       }
       const res = await client.query(
-        `SELECT u.id, u.email, u.full_name, u.phone, u.role, u.is_active, u.created_at,
+        `SELECT u.id, u.email, u.full_name, u.phone, u.role, u.avatar_url, u.is_active, u.created_at,
                 dp.approval_status, dp.is_online, dp.rating_avg
          FROM users u
          LEFT JOIN driver_profiles dp ON dp.user_id = u.id
@@ -362,9 +368,28 @@ export const authService = {
   },
 
   /**
-   * CU-14: Crear nuevo usuario o administrador desde el panel Admin
+   * CU-14 / CU-15: Crear nuevo usuario (administrador, conductor con licencia/vehículo o pasajero) desde Admin
    */
-  async createUserByAdmin(tenantId, { email, password, full_name, phone, role = 'admin', license_number }) {
+  async createUserByAdmin(
+    tenantId,
+    {
+      email,
+      password,
+      full_name,
+      phone,
+      role = 'admin',
+      license_number,
+      approval_status = 'approved',
+      avatar_url,
+      plate,
+      brand,
+      model,
+      year,
+      color,
+      category = 'standard',
+      seats = 4,
+    }
+  ) {
     if (!email || !password || !full_name) {
       const err = new Error('email, password y full_name son obligatorios');
       err.status = 422;
@@ -381,24 +406,58 @@ export const authService = {
       throw err;
     }
 
+    const validatedAvatar = normalizeAndValidateAvatarUrl(avatar_url);
+    const safeApproval = ['approved', 'pending'].includes(approval_status) ? approval_status : 'approved';
     const normalizedEmail = email.trim().toLowerCase();
     const passwordHash = await bcrypt.hash(password, 10);
 
     return withTenant(tenantId, async (client) => {
       const userRes = await client.query(
-        `INSERT INTO users (tenant_id, email, password_hash, full_name, phone, role, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+        `INSERT INTO users (tenant_id, email, password_hash, full_name, phone, role, avatar_url, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
          RETURNING id, tenant_id, email, full_name, phone, role, avatar_url, is_active, created_at`,
-        [tenantId, normalizedEmail, passwordHash, full_name.trim(), phone ? phone.trim() : null, role]
+        [
+          tenantId,
+          normalizedEmail,
+          passwordHash,
+          full_name.trim(),
+          phone ? phone.trim() : null,
+          role,
+          validatedAvatar ?? null,
+        ]
       );
       const user = userRes.rows[0];
 
       if (role === 'driver') {
-        await client.query(
+        const dpRes = await client.query(
           `INSERT INTO driver_profiles (tenant_id, user_id, license_number, approval_status, is_online)
-           VALUES ($1, $2, $3, 'approved', FALSE)`,
-          [tenantId, user.id, (license_number || `VE-LIC-${Date.now().toString().slice(-6)}`).trim()]
+           VALUES ($1, $2, $3, $4, FALSE)
+           RETURNING id`,
+          [tenantId, user.id, (license_number || `VE-LIC-${Date.now().toString().slice(-6)}`).trim(), safeApproval]
         );
+        const driverProfileId = dpRes.rows[0].id;
+
+        const cleanPlate = typeof plate === 'string' ? plate.trim().toUpperCase() : '';
+        if (cleanPlate) {
+          const safeCategory = ['standard', 'comfort', 'xl', 'moto'].includes(category) ? category : 'standard';
+          const safeYear = Number(year) >= 1980 && Number(year) <= 2035 ? Number(year) : 2022;
+          const safeSeats = Number(seats) >= 1 && Number(seats) <= 12 ? Number(seats) : (safeCategory === 'moto' ? 1 : 4);
+          await client.query(
+            `INSERT INTO vehicles (tenant_id, driver_profile_id, plate, brand, model, year, color, category, seats)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            [
+              tenantId,
+              driverProfileId,
+              cleanPlate,
+              (brand || 'Toyota').trim(),
+              (model || 'Corolla').trim(),
+              safeYear,
+              (color || 'Blanco').trim(),
+              safeCategory,
+              safeSeats,
+            ]
+          );
+        }
       }
 
       return user;
@@ -436,7 +495,7 @@ export const authService = {
         where = 'WHERE dp.approval_status = $1';
       }
       const res = await client.query(
-        `SELECT dp.id AS driver_profile_id, u.id AS user_id, u.full_name, u.email, u.phone, u.is_active,
+        `SELECT dp.id AS driver_profile_id, u.id AS user_id, u.full_name, u.email, u.phone, u.avatar_url, u.is_active,
                 dp.license_number, dp.approval_status, dp.is_online, dp.rating_avg, dp.rating_count, dp.approved_at,
                 v.id AS vehicle_id, v.plate, v.brand, v.model, v.year, v.color, v.category
          FROM driver_profiles dp

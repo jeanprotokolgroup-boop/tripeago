@@ -19,14 +19,159 @@
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
             <h1 class="font-headline text-2xl font-bold text-azul-caribe">Gestión de Conductores</h1>
-            <p class="text-sm text-light-on-surface-variant">Validación de documentos, vehículos y aprobación de flota (CU-15)</p>
+            <p class="text-sm text-light-on-surface-variant">Validación de documentos, registro de nuevos choferes y aprobación de flota (CU-15)</p>
         </div>
-        <div class="relative flex items-center">
-            <span class="material-symbols-outlined absolute left-3 text-light-on-surface-variant text-[18px]">search</span>
-            <input type="search" oninput="filterDrivers(this.value)" placeholder="Buscar chofer o placa..."
-                   class="pl-9 pr-4 py-2 rounded-full bg-light-surface border border-light-outline-variant text-sm focus:border-azul-caribe focus:outline-none">
+        <div class="flex flex-wrap items-center gap-2.5">
+            <div class="relative flex items-center">
+                <span class="material-symbols-outlined absolute left-3 text-light-on-surface-variant text-[18px]">search</span>
+                <input type="search" oninput="filterDrivers(this.value)" placeholder="Buscar chofer o placa..."
+                       class="pl-9 pr-4 py-2 rounded-full bg-light-surface border border-light-outline-variant text-sm focus:border-azul-caribe focus:outline-none">
+            </div>
+            <button type="button" onclick="toggleAddDriverBox()"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-rojo-cta hover:bg-rojo-gotrip text-blanco text-xs font-bold shadow-xs cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">person_add</span>
+                <span>Agregar Conductor</span>
+            </button>
         </div>
     </div>
+
+    <!-- Formulario Registrar Nuevo Conductor (Admin) -->
+    <section id="add-driver-panel" class="{{ old('role') === 'driver' ? '' : 'hidden' }} bg-light-surface border-2 border-aqua-splash rounded-2xl p-5 lg:p-6 shadow-sm flex flex-col gap-5">
+        <header class="flex items-center justify-between gap-2 border-b border-light-outline-variant pb-3">
+            <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[22px] text-rojo-cta">local_taxi</span>
+                <div>
+                    <h2 class="font-headline font-bold text-base text-azul-caribe uppercase tracking-wide">Registrar Nuevo Conductor</h2>
+                    <p class="text-xs text-light-on-surface-variant">Crea la cuenta del chofer, su licencia, foto o avatar desde tu dispositivo y su vehículo opcional</p>
+                </div>
+            </div>
+            <button type="button" onclick="toggleAddDriverBox()" aria-label="Cerrar formulario"
+                    class="w-8 h-8 rounded-full bg-light-surface-ivory hover:bg-aqua-tint text-azul-caribe flex items-center justify-center cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
+        </header>
+
+        <form method="POST" action="{{ route('admin.users.store') }}" class="flex flex-col gap-5">
+            @csrf
+            <input type="hidden" name="role" value="driver">
+            <input type="hidden" name="avatar_url" id="new-driver-avatar-input" value="{{ old('avatar_url', '') }}">
+
+            <!-- Selector de Foto desde dispositivo o Avatar por rasgos físicos -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-aqua-tint/60 border border-aqua-splash">
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-16 h-16 rounded-full border-2 border-blanco bg-light-surface shadow-xs overflow-hidden flex items-center justify-center shrink-0">
+                        <img id="new-driver-avatar-img" src="{{ old('avatar_url', '') }}" alt="Avatar conductor"
+                             class="w-full h-full object-cover {{ old('avatar_url') ? '' : 'hidden' }}">
+                        <span id="new-driver-avatar-fallback" class="material-symbols-outlined text-[28px] text-azul-caribe {{ old('avatar_url') ? 'hidden' : '' }}">person</span>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="font-title font-bold text-sm text-azul-caribe">Foto o avatar del conductor</p>
+                        <p id="new-driver-avatar-caption" class="text-xs text-light-on-surface-variant truncate">
+                            {{ old('avatar_url') ? 'Imagen lista para guardar.' : 'Opcional: sube una foto desde tu dispositivo o arma un avatar físico.' }}
+                        </p>
+                    </div>
+                </div>
+                <button type="button" onclick="pickDriverAvatar()"
+                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-azul-caribe hover:bg-aqua-deep text-blanco text-xs font-bold cursor-pointer shrink-0">
+                    <span class="material-symbols-outlined text-[17px]">add_a_photo</span>
+                    <span>Subir foto / Elegir avatar</span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <label class="flex flex-col gap-1.5">
+                    <span class="text-[13px] font-semibold text-azul-caribe">Nombre completo *</span>
+                    <input type="text" name="full_name" required value="{{ old('full_name') }}" placeholder="Ej. Rafael Bolívar"
+                           class="w-full px-3.5 py-2.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm focus:bg-light-surface focus:border-azul-caribe focus:outline-none">
+                </label>
+
+                <label class="flex flex-col gap-1.5">
+                    <span class="text-[13px] font-semibold text-azul-caribe">Correo electrónico *</span>
+                    <input type="email" name="email" required value="{{ old('email') }}" placeholder="chofer@tripeago.ve"
+                           class="w-full px-3.5 py-2.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm focus:bg-light-surface focus:border-azul-caribe focus:outline-none">
+                </label>
+
+                <label class="flex flex-col gap-1.5">
+                    <span class="text-[13px] font-semibold text-azul-caribe">Teléfono</span>
+                    <input type="tel" name="phone" value="{{ old('phone') }}" placeholder="+58 414-5550909"
+                           class="w-full px-3.5 py-2.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm tabular-nums focus:bg-light-surface focus:border-azul-caribe focus:outline-none">
+                </label>
+
+                <label class="flex flex-col gap-1.5">
+                    <span class="text-[13px] font-semibold text-azul-caribe">Clave de acceso *</span>
+                    <input type="password" name="password" required minlength="6" placeholder="Mínimo 6 caracteres"
+                           class="w-full px-3.5 py-2.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm focus:bg-light-surface focus:border-azul-caribe focus:outline-none">
+                </label>
+
+                <label class="flex flex-col gap-1.5">
+                    <span class="text-[13px] font-semibold text-azul-caribe">Número de licencia *</span>
+                    <input type="text" name="license_number" required value="{{ old('license_number') }}" placeholder="VE-LIC-18904321"
+                           class="w-full px-3.5 py-2.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm uppercase focus:bg-light-surface focus:border-azul-caribe focus:outline-none">
+                </label>
+
+                <label class="flex flex-col gap-1.5">
+                    <span class="text-[13px] font-semibold text-azul-caribe">Estado inicial</span>
+                    <select name="approval_status" class="w-full px-3.5 py-2.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm focus:bg-light-surface focus:border-azul-caribe focus:outline-none">
+                        <option value="approved" {{ old('approval_status', 'approved') === 'approved' ? 'selected' : '' }}>Aprobado de una vez (listo para rodar)</option>
+                        <option value="pending" {{ old('approval_status') === 'pending' ? 'selected' : '' }}>Pendiente de revisión documental</option>
+                    </select>
+                </label>
+            </div>
+
+            <!-- Datos opcionales del vehículo -->
+            <div class="pt-3 border-t border-light-outline-variant space-y-3">
+                <p class="text-xs font-bold text-azul-caribe uppercase tracking-wide">Vehículo asignado (opcional — llenar si ya tiene placa)</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-semibold text-azul-caribe">Placa</span>
+                        <input type="text" name="plate" value="{{ old('plate') }}" placeholder="AG901XY"
+                               class="w-full px-3 py-2 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm uppercase">
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-semibold text-azul-caribe">Marca</span>
+                        <input type="text" name="brand" value="{{ old('brand') }}" placeholder="Toyota"
+                               class="w-full px-3 py-2 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm">
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-semibold text-azul-caribe">Modelo</span>
+                        <input type="text" name="model" value="{{ old('model') }}" placeholder="Yaris"
+                               class="w-full px-3 py-2 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm">
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-semibold text-azul-caribe">Color</span>
+                        <input type="text" name="color" value="{{ old('color') }}" placeholder="Plata"
+                               class="w-full px-3 py-2 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm">
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-semibold text-azul-caribe">Año</span>
+                        <input type="number" name="year" min="1980" max="2035" value="{{ old('year', 2022) }}"
+                               class="w-full px-3 py-2 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm tabular-nums">
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-semibold text-azul-caribe">Categoría</span>
+                        <select name="category" class="w-full px-3 py-2 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm">
+                            <option value="standard">Ahí mismito</option>
+                            <option value="comfort">Full Equipo</option>
+                            <option value="xl">Camionetón</option>
+                            <option value="moto">Moto</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+                <button type="button" onclick="toggleAddDriverBox()"
+                        class="px-5 py-2.5 rounded-full border border-light-outline-variant text-azul-caribe text-xs font-semibold hover:bg-aqua-tint cursor-pointer">
+                    Cancelar
+                </button>
+                <button type="submit"
+                        class="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-rojo-cta hover:bg-rojo-gotrip text-blanco text-sm font-bold shadow-sm cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]">person_add</span>
+                    <span>Registrar Conductor</span>
+                </button>
+            </div>
+        </form>
+    </section>
 
     <!-- KPIs (Figma 10c) -->
     <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -78,9 +223,18 @@
                 @foreach ($pendingDrivers as $d)
                     <article class="p-4 rounded-2xl bg-light-surface-ivory border border-light-outline-variant flex flex-col gap-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <p class="font-bold text-base text-azul-caribe">{{ $d['full_name'] }}</p>
-                                <p class="text-xs text-light-on-surface-variant tabular-nums">Lic. {{ $d['license_number'] }} • {{ $d['plate'] ? "Placa {$d['plate']}" : 'Sin vehículo registrado' }}</p>
+                            <div class="flex items-center gap-3">
+                                <div class="w-11 h-11 rounded-full bg-aqua-tint border border-aqua-splash flex items-center justify-center text-xs font-bold text-azul-caribe shrink-0 overflow-hidden">
+                                    @if (!empty($d['avatar_url']))
+                                        <img src="{{ $d['avatar_url'] }}" alt="{{ $d['full_name'] }}" class="w-full h-full object-cover">
+                                    @else
+                                        <span>{{ collect(explode(' ', trim($d['full_name'])))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('') }}</span>
+                                    @endif
+                                </div>
+                                <div>
+                                    <p class="font-bold text-base text-azul-caribe">{{ $d['full_name'] }}</p>
+                                    <p class="text-xs text-light-on-surface-variant tabular-nums">Lic. {{ $d['license_number'] }} • {{ $d['plate'] ? "Placa {$d['plate']}" : 'Sin vehículo registrado' }}</p>
+                                </div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
                                 <form method="POST" action="{{ route('admin.drivers.approval', ['id' => $d['user_id']]) }}">
@@ -137,7 +291,13 @@
                         <tr class="drv-row" data-search="{{ strtolower($d['full_name'].' '.$d['license_number'].' '.($d['plate'] ?? '')) }}">
                             <td class="py-3.5 pr-3">
                                 <div class="flex items-center gap-2.5">
-                                    <div class="w-9 h-9 rounded-full bg-aqua-tint border border-aqua-splash flex items-center justify-center text-xs font-bold text-azul-caribe shrink-0">{{ $ini }}</div>
+                                    <div class="w-9 h-9 rounded-full bg-aqua-tint border border-aqua-splash flex items-center justify-center text-xs font-bold text-azul-caribe shrink-0 overflow-hidden">
+                                        @if (!empty($d['avatar_url']))
+                                            <img src="{{ $d['avatar_url'] }}" alt="{{ $d['full_name'] }}" class="w-full h-full object-cover">
+                                        @else
+                                            <span>{{ $ini }}</span>
+                                        @endif
+                                    </div>
                                     <div>
                                         <p class="font-semibold text-azul-caribe text-[13px]">{{ $d['full_name'] }}</p>
                                         <p class="text-xs text-light-on-surface-variant tabular-nums">{{ $d['license_number'] }}</p>
@@ -187,6 +347,37 @@
 
 @push('scripts')
 <script>
+function toggleAddDriverBox() {
+    document.getElementById('add-driver-panel')?.classList.toggle('hidden');
+}
+
+function pickDriverAvatar() {
+    const input = document.getElementById('new-driver-avatar-input');
+    const img = document.getElementById('new-driver-avatar-img');
+    const fallback = document.getElementById('new-driver-avatar-fallback');
+    const caption = document.getElementById('new-driver-avatar-caption');
+    window.tripeagoOpenAvatarStudio?.({
+        mode: 'picker',
+        title: 'Foto o avatar del nuevo conductor',
+        currentUrl: input?.value || '',
+        initials: 'CH',
+        onSelect(dataUri, text) {
+            if (input) input.value = dataUri || '';
+            if (dataUri) {
+                img.src = dataUri;
+                img.classList.remove('hidden');
+                fallback.classList.add('hidden');
+                if (caption) caption.textContent = text || 'Foto lista para guardar con el conductor.';
+            } else {
+                img.src = '';
+                img.classList.add('hidden');
+                fallback.classList.remove('hidden');
+                if (caption) caption.textContent = 'Se usarán sus iniciales (puedes elegir otra cuando quieras).';
+            }
+        }
+    });
+}
+
 function filterDrivers(q) {
     const term = q.trim().toLowerCase();
     document.querySelectorAll('.drv-row').forEach(tr => {

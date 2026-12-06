@@ -90,8 +90,12 @@
                         <tr class="pana-row" data-search="{{ strtolower($p['full_name'].' '.$p['email'].' '.($p['phone'] ?? '')) }}">
                             <td class="py-3.5 pr-3">
                                 <div class="flex items-center gap-2.5">
-                                    <div class="w-9 h-9 rounded-full {{ $p['is_active'] ? 'bg-aqua-tint border-aqua-splash text-azul-caribe' : 'bg-amarillo-soft border-light-outline-variant text-error' }} border flex items-center justify-center text-xs font-bold shrink-0">
-                                        {{ $ini }}
+                                    <div class="w-9 h-9 rounded-full {{ $p['is_active'] ? 'bg-aqua-tint border-aqua-splash text-azul-caribe' : 'bg-amarillo-soft border-light-outline-variant text-error' }} border flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden">
+                                        @if (!empty($p['avatar_url']))
+                                            <img src="{{ $p['avatar_url'] }}" alt="{{ $p['full_name'] }}" class="w-full h-full object-cover">
+                                        @else
+                                            <span>{{ $ini }}</span>
+                                        @endif
                                     </div>
                                     <div>
                                         <p class="font-semibold text-azul-caribe text-[13px]">{{ $p['full_name'] }}</p>

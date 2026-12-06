@@ -129,7 +129,7 @@ class AdminController
         ]);
     }
 
-    /** CU-14: Crear nuevo administrador o usuario del tenant */
+    /** CU-14 / CU-15: Crear nuevo administrador, conductor (con licencia/vehículo/avatar) o pasajero */
     public function createUser(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -139,6 +139,15 @@ class AdminController
             'password' => ['required', 'string', 'min:6'],
             'role' => ['required', 'in:admin,passenger,driver'],
             'license_number' => ['nullable', 'string', 'max:60'],
+            'approval_status' => ['nullable', 'in:approved,pending'],
+            'avatar_url' => ['nullable', 'string', 'max:220000'],
+            'plate' => ['nullable', 'string', 'max:20'],
+            'brand' => ['nullable', 'string', 'max:60'],
+            'model' => ['nullable', 'string', 'max:60'],
+            'year' => ['nullable', 'integer', 'min:1980', 'max:2035'],
+            'color' => ['nullable', 'string', 'max:40'],
+            'category' => ['nullable', 'in:standard,comfort,xl,moto'],
+            'seats' => ['nullable', 'integer', 'min:1', 'max:12'],
         ]);
 
         try {

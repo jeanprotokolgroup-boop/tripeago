@@ -19,10 +19,17 @@
             <p class="text-sm text-light-on-surface-variant">Agrega nuevos operadores y administra accesos a Central TripeaGo</p>
         </div>
 
-        <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-aqua-soft text-aqua-deep text-xs font-bold tabular-nums">
-            <span class="material-symbols-outlined text-[18px]">admin_panel_settings</span>
-            <span>{{ $admins->where('is_active', true)->count() }} administradores activos</span>
-        </span>
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="window.tripeagoOpenAvatarStudio({ mode: 'self' })"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-light-surface border border-aqua-splash text-azul-caribe text-xs font-bold hover:bg-aqua-tint cursor-pointer">
+                <span class="material-symbols-outlined text-[17px] text-rojo-cta">photo_camera</span>
+                <span>Cambiar mi foto / avatar</span>
+            </button>
+            <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-aqua-soft text-aqua-deep text-xs font-bold tabular-nums">
+                <span class="material-symbols-outlined text-[18px]">admin_panel_settings</span>
+                <span>{{ $admins->where('is_active', true)->count() }} administradores activos</span>
+            </span>
+        </div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -36,6 +43,27 @@
             <form method="POST" action="{{ route('admin.users.store') }}" class="flex flex-col gap-4">
                 @csrf
                 <input type="hidden" name="role" value="admin">
+                <input type="hidden" name="avatar_url" id="new-admin-avatar-input" value="{{ old('avatar_url', '') }}">
+
+                <!-- Selector de Foto desde dispositivo o Avatar físico para el nuevo administrador -->
+                <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-aqua-tint/60 border border-aqua-splash">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-12 h-12 rounded-full border-2 border-blanco bg-light-surface shadow-xs overflow-hidden flex items-center justify-center shrink-0">
+                            <img id="new-admin-avatar-img" src="{{ old('avatar_url', '') }}" alt="Avatar admin"
+                                 class="w-full h-full object-cover {{ old('avatar_url') ? '' : 'hidden' }}">
+                            <span id="new-admin-avatar-fallback" class="material-symbols-outlined text-[22px] text-azul-caribe {{ old('avatar_url') ? 'hidden' : '' }}">admin_panel_settings</span>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="font-title font-bold text-xs text-azul-caribe">Foto o avatar del operador</p>
+                            <p id="new-admin-avatar-caption" class="text-[11px] text-light-on-surface-variant truncate">Opcional: dispositivo o rasgos físicos</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="pickAdminAvatar()"
+                            class="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-azul-caribe hover:bg-aqua-deep text-blanco text-[11px] font-bold cursor-pointer shrink-0">
+                        <span class="material-symbols-outlined text-[15px]">add_a_photo</span>
+                        <span>Elegir foto</span>
+                    </button>
+                </div>
 
                 <label class="flex flex-col gap-1.5">
                     <span class="text-[13px] font-semibold text-azul-caribe">Nombre completo</span>
@@ -100,10 +128,24 @@
                     </thead>
                     <tbody class="divide-y divide-light-outline-variant">
                         @foreach ($admins as $adm)
+                            @php
+                                $admIni = collect(explode(' ', trim($adm['full_name'])))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
+                            @endphp
                             <tr>
                                 <td class="py-3.5 pr-3">
-                                    <p class="font-semibold text-azul-caribe text-[13px]">{{ $adm['full_name'] }}</p>
-                                    <p class="text-xs text-light-on-surface-variant">{{ $adm['email'] }}</p>
+                                    <div class="flex items-center gap-2.5">
+                                        <div class="w-9 h-9 rounded-full bg-aqua-tint border border-aqua-splash flex items-center justify-center text-xs font-bold text-azul-caribe shrink-0 overflow-hidden">
+                                            @if (!empty($adm['avatar_url']))
+                                                <img src="{{ $adm['avatar_url'] }}" alt="{{ $adm['full_name'] }}" class="w-full h-full object-cover">
+                                            @else
+                                                <span>{{ $admIni }}</span>
+                                            @endif
+                                        </div>
+                                        <div>
+                                            <p class="font-semibold text-azul-caribe text-[13px]">{{ $adm['full_name'] }}</p>
+                                            <p class="text-xs text-light-on-surface-variant">{{ $adm['email'] }}</p>
+                                        </div>
+                                    </div>
                                 </td>
                                 <td class="py-3.5 px-3 text-light-on-surface tabular-nums whitespace-nowrap">{{ $adm['phone'] ?? 'S/T' }}</td>
                                 <td class="py-3.5 px-3">
@@ -133,3 +175,34 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+function pickAdminAvatar() {
+    const input = document.getElementById('new-admin-avatar-input');
+    const img = document.getElementById('new-admin-avatar-img');
+    const fallback = document.getElementById('new-admin-avatar-fallback');
+    const caption = document.getElementById('new-admin-avatar-caption');
+    window.tripeagoOpenAvatarStudio?.({
+        mode: 'picker',
+        title: 'Foto o avatar del nuevo administrador',
+        currentUrl: input?.value || '',
+        initials: 'AD',
+        onSelect(dataUri, text) {
+            if (input) input.value = dataUri || '';
+            if (dataUri) {
+                img.src = dataUri;
+                img.classList.remove('hidden');
+                fallback.classList.add('hidden');
+                if (caption) caption.textContent = text || 'Foto lista para guardar.';
+            } else {
+                img.src = '';
+                img.classList.add('hidden');
+                fallback.classList.remove('hidden');
+                if (caption) caption.textContent = 'Se usarán sus iniciales.';
+            }
+        }
+    });
+}
+</script>
+@endpush
