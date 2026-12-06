@@ -201,17 +201,51 @@
 const activeTrips = @json($activeTrips);
 const socketToken = @json($socketToken);
 const wsUrl = @json($wsUrl);
+const routeUtils = window.tripeagoRouteUtils;
 
 const map = L.map('admin-live-map').setView([8.2974, -62.7421], 15);
 window.tripeagoAttachMapLayers(map);
 
 const tripMarkers = {};
+const tripTrails = {};
+const tripPlannedLines = {};
+const tripStreetPaths = {};
+const tripLastProj = {};
+
 function upsertMarker(tripId, lat, lng, label, isAlert = false) {
     const color = isAlert ? '#E34245' : '#14696C';
-    if (tripMarkers[tripId]) {
-        tripMarkers[tripId].setLatLng([lat, lng]).setStyle({ fillColor: color }).setPopupContent(label);
+    let targetPoint = [lat, lng];
+    const streetPath = tripStreetPaths[tripId];
+
+    if (!isAlert && routeUtils && Array.isArray(streetPath) && streetPath.length >= 2) {
+        const proj = routeUtils.projectOntoPolyline(lat, lng, streetPath);
+        if (proj.distanceMeters <= 120) {
+            targetPoint = proj.point;
+            if (!tripTrails[tripId]) {
+                tripTrails[tripId] = L.polyline(routeUtils.slicePolylineUpTo(streetPath, proj), { color: '#00E5FF', weight: 5 }).addTo(map);
+            } else {
+                tripTrails[tripId].setLatLngs(routeUtils.slicePolylineUpTo(streetPath, proj));
+            }
+            tripLastProj[tripId] = proj;
+        } else {
+            if (!tripTrails[tripId]) {
+                tripTrails[tripId] = L.polyline([[lat, lng]], { color: '#00E5FF', weight: 5 }).addTo(map);
+            } else {
+                tripTrails[tripId].addLatLng([lat, lng]);
+            }
+        }
     } else {
-        tripMarkers[tripId] = L.circleMarker([lat, lng], {
+        if (!tripTrails[tripId]) {
+            tripTrails[tripId] = L.polyline([[lat, lng]], { color: '#00E5FF', weight: 5 }).addTo(map);
+        } else {
+            tripTrails[tripId].addLatLng([lat, lng]);
+        }
+    }
+
+    if (tripMarkers[tripId]) {
+        tripMarkers[tripId].setLatLng(targetPoint).setStyle({ fillColor: color }).setPopupContent(label);
+    } else {
+        tripMarkers[tripId] = L.circleMarker(targetPoint, {
             radius: 10, color: '#FFFFFF', weight: 3, fillColor: color, fillOpacity: 1
         }).addTo(map).bindPopup(label);
     }
@@ -221,6 +255,18 @@ function upsertMarker(tripId, lat, lng, label, isAlert = false) {
     const lat = t.last_position?.lat || t.origin_lat;
     const lng = t.last_position?.lng || t.origin_lng;
     upsertMarker(t.id, lat, lng, `<strong>#TG-${t.id.slice(0, 4).toUpperCase()}</strong><br>${t.driver_name || 'Sin chofer'}<br>${t.origin_address}`);
+
+    if (routeUtils && t.origin_lat && t.destination_lat) {
+        routeUtils.ensureStreetPolyline(null, t.origin_lat, t.origin_lng, t.destination_lat, t.destination_lng)
+            .then((resolved) => {
+                if (Array.isArray(resolved) && resolved.length >= 2) {
+                    tripStreetPaths[t.id] = resolved;
+                    tripPlannedLines[t.id] = L.polyline(resolved, {
+                        color: '#176078', weight: 4, opacity: 0.55, dashArray: '6 6'
+                    }).addTo(map);
+                }
+            });
+    }
 });
 
 if (socketToken && typeof io !== 'undefined') {

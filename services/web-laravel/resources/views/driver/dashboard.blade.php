@@ -286,28 +286,102 @@
 @push('scripts')
 <script>
 const activeTrip = @json($activeTrip);
+const plannedPolylineInitial = @json($plannedPolyline ?? []);
+const routePoints = @json($routePoints ?? []);
 const socketToken = @json($socketToken);
 const wsUrl = @json($wsUrl);
+const routeUtils = window.tripeagoRouteUtils;
 
 const initLat = activeTrip ? activeTrip.origin_lat : 8.2974;
 const initLng = activeTrip ? activeTrip.origin_lng : -62.7421;
 const map = L.map('driver-map').setView([initLat, initLng], 15);
 window.tripeagoAttachMapLayers(map);
 
-let driverMarker = L.circleMarker([initLat, initLng], { radius: 12, color: '#176078', weight: 3, fillColor: '#FFC247', fillOpacity: 1 }).addTo(map).bindPopup('Tu posición');
+let driverMarker = L.circleMarker([initLat, initLng], {
+    radius: 11, color: '#FFFFFF', weight: 3, fillColor: '#FFC247', fillOpacity: 1
+}).addTo(map).bindPopup('Tu posición');
+
+let streetPath = activeTrip
+    ? (Array.isArray(plannedPolylineInitial) && plannedPolylineInitial.length >= 2
+        ? plannedPolylineInitial
+        : [[activeTrip.origin_lat, activeTrip.origin_lng], [activeTrip.destination_lat, activeTrip.destination_lng]])
+    : [];
+let simTrack = routeUtils ? routeUtils.resamplePolyline(streetPath, 65) : streetPath;
+let plannedLine = null;
+let traveledLine = null;
 let simStep = 0;
 let socket = null;
+let lastProj = null;
 
 if (activeTrip) {
     L.circleMarker([activeTrip.origin_lat, activeTrip.origin_lng], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#176078', fillOpacity: 1 }).addTo(map).bindPopup('Origen');
     L.circleMarker([activeTrip.destination_lat, activeTrip.destination_lng], { radius: 9, color: '#fff', weight: 2.5, fillColor: '#E34245', fillOpacity: 1 }).addTo(map).bindPopup('Destino');
-    L.polyline([[activeTrip.origin_lat, activeTrip.origin_lng], [activeTrip.destination_lat, activeTrip.destination_lng]], { color: '#176078', weight: 5, dashArray: '6 6' }).addTo(map);
+
+    plannedLine = L.polyline(streetPath, { color: '#176078', weight: 5, opacity: 0.7, dashArray: '8 6' }).addTo(map);
+    const initialTrail = (routePoints || []).length > 0
+        ? routePoints.map(p => [p.lat, p.lng])
+        : [[activeTrip.origin_lat, activeTrip.origin_lng]];
+    traveledLine = L.polyline(initialTrail, { color: '#00E5FF', weight: 6, opacity: 0.95 }).addTo(map);
+
+    if (routePoints && routePoints.length > 0) {
+        const lastPt = routePoints[routePoints.length - 1];
+        driverMarker.setLatLng([lastPt.lat, lastPt.lng]);
+        if (routeUtils && streetPath.length >= 2) {
+            lastProj = routeUtils.projectOntoPolyline(lastPt.lat, lastPt.lng, streetPath);
+            if (lastProj.distanceMeters <= 120) {
+                traveledLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, lastProj));
+                simStep = Math.min(simTrack.length - 1, Math.max(0, Math.round(lastProj.progressRatio * (simTrack.length - 1))));
+            }
+        }
+    }
+    map.fitBounds(plannedLine.getBounds(), { padding: [50, 50] });
+
+    if (routeUtils) {
+        routeUtils.ensureStreetPolyline(
+            plannedPolylineInitial,
+            activeTrip.origin_lat,
+            activeTrip.origin_lng,
+            activeTrip.destination_lat,
+            activeTrip.destination_lng
+        ).then((resolved) => {
+            if (Array.isArray(resolved) && resolved.length >= 2) {
+                streetPath = resolved;
+                simTrack = routeUtils.resamplePolyline(streetPath, 65);
+                plannedLine.setLatLngs(streetPath);
+                map.fitBounds(plannedLine.getBounds(), { padding: [50, 50] });
+                if (lastProj) {
+                    const p = routeUtils.projectOntoPolyline(lastProj.point[0], lastProj.point[1], streetPath);
+                    lastProj = p;
+                    simStep = Math.min(simTrack.length - 1, Math.max(0, Math.round(p.progressRatio * (simTrack.length - 1))));
+                    if (p.distanceMeters <= 120) {
+                        traveledLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, p));
+                    }
+                }
+            }
+        });
+    }
 }
 
 function sendGpsPoint(lat, lng, speedKmh = 42.0, heading = 210.0) {
     if (!socket || !activeTrip || activeTrip.status !== 'in_progress') return;
-    driverMarker.setLatLng([lat, lng]);
-    map.panTo([lat, lng]);
+
+    if (routeUtils && streetPath.length >= 2 && traveledLine) {
+        const proj = routeUtils.projectOntoPolyline(lat, lng, streetPath);
+        if (proj.distanceMeters <= 120) {
+            const segment = lastProj ? routeUtils.slicePolylineBetween(streetPath, lastProj, proj) : [proj.point];
+            routeUtils.animateMarker(driverMarker, segment, 1200);
+            traveledLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, proj));
+            lastProj = proj;
+        } else {
+            driverMarker.setLatLng([lat, lng]);
+            traveledLine.addLatLng([lat, lng]);
+        }
+    } else {
+        driverMarker.setLatLng([lat, lng]);
+        traveledLine?.addLatLng([lat, lng]);
+    }
+    map.panTo([lat, lng], { animate: true });
+
     const payload = {
         trip_id: activeTrip.id,
         lat: Number(lat.toFixed(6)),
@@ -320,7 +394,7 @@ function sendGpsPoint(lat, lng, speedKmh = 42.0, heading = 210.0) {
         const logEl = document.getElementById('driver-gps-log');
         if (logEl) {
             logEl.textContent = ack?.ok
-                ? `GPS enviado (${payload.lat}, ${payload.lng}) @ ${speedKmh} km/h — ${new Date().toLocaleTimeString()}`
+                ? `GPS en vía (${payload.lat}, ${payload.lng}) @ ${speedKmh.toFixed(0)} km/h • Rumbo ${Math.round(heading)}° — ${new Date().toLocaleTimeString()}`
                 : `Error GPS: ${ack?.error || 'sin respuesta'}`;
         }
     });
@@ -328,12 +402,20 @@ function sendGpsPoint(lat, lng, speedKmh = 42.0, heading = 210.0) {
 
 function simulateSpeeding() {
     if (!activeTrip) return;
-    sendGpsPoint((activeTrip.origin_lat + activeTrip.destination_lat) / 2, (activeTrip.origin_lng + activeTrip.destination_lng) / 2, 122.5, 180);
+    const track = simTrack.length >= 2 ? simTrack : streetPath;
+    const midIdx = Math.max(0, Math.floor(track.length / 2));
+    const pt = track[midIdx] || [activeTrip.origin_lat, activeTrip.origin_lng];
+    const nextPt = track[Math.min(track.length - 1, midIdx + 1)] || pt;
+    const hdg = routeUtils ? routeUtils.computeBearing(pt, nextPt) : 180;
+    sendGpsPoint(pt[0], pt[1], 122.5, hdg);
 }
 
 function simulateDeviation() {
     if (!activeTrip) return;
-    sendGpsPoint(((activeTrip.origin_lat + activeTrip.destination_lat) / 2) + 0.0095, ((activeTrip.origin_lng + activeTrip.destination_lng) / 2) + 0.0095, 48.0, 90);
+    const track = simTrack.length >= 2 ? simTrack : streetPath;
+    const midIdx = Math.max(0, Math.floor(track.length / 2));
+    const pt = track[midIdx] || [activeTrip.origin_lat, activeTrip.origin_lng];
+    sendGpsPoint(pt[0] + 0.0085, pt[1] + 0.0085, 48.0, 90);
 }
 
 if (socketToken && typeof io !== 'undefined') {
@@ -356,26 +438,38 @@ if (socketToken && typeof io !== 'undefined') {
                         if (latitude >= 0.6 && latitude <= 12.2 && longitude >= -73.4 && longitude <= -59.8) {
                             sendGpsPoint(latitude, longitude, speed ? speed * 3.6 : 38.0, heading || 180);
                         } else {
-                            emitInterpolatedStep();
+                            emitStreetStep();
                         }
                     },
-                    () => emitInterpolatedStep(),
+                    () => emitStreetStep(),
                     { timeout: 2000 }
                 );
             } else {
-                emitInterpolatedStep();
+                emitStreetStep();
             }
         }, 4000);
     }
 }
 
-function emitInterpolatedStep() {
+function emitStreetStep() {
     if (!activeTrip || activeTrip.status !== 'in_progress') return;
-    simStep = (simStep + 1) % 20;
-    const ratio = simStep / 19;
-    const lat = activeTrip.origin_lat + (activeTrip.destination_lat - activeTrip.origin_lat) * ratio;
-    const lng = activeTrip.origin_lng + (activeTrip.destination_lng - activeTrip.origin_lng) * ratio;
-    sendGpsPoint(lat, lng, 35 + (simStep % 15), 205);
+    const track = (simTrack && simTrack.length >= 2) ? simTrack : streetPath;
+    if (!track || track.length < 2) return;
+
+    simStep = simStep + 1;
+    if (simStep >= track.length) {
+        simStep = 0;
+        lastProj = null;
+        traveledLine?.setLatLngs([track[0]]);
+    }
+    const curr = track[simStep];
+    const prev = track[Math.max(0, simStep - 1)];
+    const next = track[Math.min(track.length - 1, simStep + 1)];
+    const heading = routeUtils
+        ? routeUtils.computeBearing(curr === next ? prev : curr, next)
+        : 205;
+    const speed = 34 + (simStep % 14);
+    sendGpsPoint(curr[0], curr[1], speed, heading);
 }
 </script>
 @endpush

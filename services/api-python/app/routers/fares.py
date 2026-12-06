@@ -28,3 +28,18 @@ async def geocode_address(
     auth: AuthContext = Depends(verify_jwt_or_internal),
 ):
     return await fare_service.geocode_address(auth.tenant_id, q)
+
+
+@router.get("/route")
+async def get_street_route(
+    origin_lat: float = Query(...),
+    origin_lng: float = Query(...),
+    destination_lat: float = Query(...),
+    destination_lng: float = Query(...),
+    auth: AuthContext = Depends(verify_jwt_or_internal),
+):
+    """Devuelve la geometría real por calles (OSRM/OSM) con caché Redis."""
+    route_data, cached = await fare_service.get_route_data(
+        auth.tenant_id, origin_lat, origin_lng, destination_lat, destination_lng
+    )
+    return {**route_data, "cached": cached}

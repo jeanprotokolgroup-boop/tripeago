@@ -128,9 +128,21 @@ class AnalyticsService:
                     rows.append(item)
                 return rows
 
-    def trip_route(self, tenant_id: str, trip_id: str) -> dict[str, Any]:
+    async def trip_route(self, tenant_id: str, trip_id: str) -> dict[str, Any]:
+        trip_coords = None
         with tenant_connection(tenant_id) as conn:
             with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT origin_lat::float AS origin_lat, origin_lng::float AS origin_lng,
+                           destination_lat::float AS destination_lat, destination_lng::float AS destination_lng
+                    FROM trips
+                    WHERE id = %s
+                    """,
+                    (trip_id,),
+                )
+                trip_coords = cur.fetchone()
+
                 cur.execute(
                     """
                     SELECT id, lat, lng, speed_kmh::float AS speed_kmh, heading::float AS heading, recorded_at
@@ -175,7 +187,34 @@ class AnalyticsService:
                     for r in cur.fetchall()
                 ]
 
-        return {"trip_id": trip_id, "points_count": len(points), "points": points, "events": events}
+        planned_polyline: list[list[float]] = []
+        route_source = "none"
+        if trip_coords:
+            try:
+                route_data, _ = await fare_service.get_route_data(
+                    tenant_id,
+                    float(trip_coords["origin_lat"]),
+                    float(trip_coords["origin_lng"]),
+                    float(trip_coords["destination_lat"]),
+                    float(trip_coords["destination_lng"]),
+                )
+                planned_polyline = route_data.get("polyline") or []
+                route_source = str(route_data.get("source") or "osrm")
+            except Exception:
+                planned_polyline = [
+                    [float(trip_coords["origin_lat"]), float(trip_coords["origin_lng"])],
+                    [float(trip_coords["destination_lat"]), float(trip_coords["destination_lng"])],
+                ]
+                route_source = "fallback"
+
+        return {
+            "trip_id": trip_id,
+            "points_count": len(points),
+            "points": points,
+            "events": events,
+            "planned_polyline": planned_polyline,
+            "route_source": route_source,
+        }
 
 
 analytics_service = AnalyticsService()

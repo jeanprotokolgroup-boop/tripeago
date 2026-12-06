@@ -81,6 +81,7 @@ class TripController
             'trip' => $responses['trip']->json('trip'),
             'lastPosition' => $responses['trip']->json('last_position'),
             'routePoints' => $responses['route']?->json('points', []) ?? [],
+            'plannedPolyline' => $responses['route']?->json('planned_polyline', []) ?? [],
             'socketToken' => $responses['socket']?->json('socket_token'),
             'wsUrl' => config('services.node.public_ws_url'),
         ]);

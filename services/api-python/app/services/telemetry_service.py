@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from app.config import settings
 from app.db import tenant_connection
 from app.schemas import FinalizeTripRequest, TelemetryPointIn
+from app.services.cache_service import cache_service
 from app.services.fare_service import fare_service
 from app.utils.geo import assert_venezuela, haversine_km, point_to_segment_distance_meters
 
@@ -52,8 +53,18 @@ class TelemetryService:
         origin_lng: float,
         dest_lat: float,
         dest_lng: float,
+        polyline: list[list[float]] | None = None,
     ) -> dict[str, Any] | None:
-        deviation_m = point_to_segment_distance_meters(lat, lng, origin_lat, origin_lng, dest_lat, dest_lng)
+        if polyline and len(polyline) >= 2:
+            deviation_m = min(
+                point_to_segment_distance_meters(
+                    lat, lng, float(polyline[i][0]), float(polyline[i][1]),
+                    float(polyline[i + 1][0]), float(polyline[i + 1][1]),
+                )
+                for i in range(len(polyline) - 1)
+            )
+        else:
+            deviation_m = point_to_segment_distance_meters(lat, lng, origin_lat, origin_lng, dest_lat, dest_lng)
         if deviation_m > settings.route_deviation_meters:
             return {
                 "event_type": "route_deviation",
@@ -158,7 +169,14 @@ class TelemetryService:
                 )
                 inserted_point = cur.fetchone()
 
-                # 4. Evaluar reglas de alerta (velocidad, señal, desvío de ruta)
+                # 4. Evaluar reglas de alerta (velocidad, señal, desvío de ruta sobre calles reales si hay caché)
+                cached_route = cache_service.get_route(
+                    tenant_id,
+                    float(trip["origin_lat"]),
+                    float(trip["origin_lng"]),
+                    float(trip["destination_lat"]),
+                    float(trip["destination_lng"]),
+                )
                 candidate_alerts = [
                     self.check_speed(point.speed_kmh),
                     self.check_signal(prev_recorded, recorded_at),
@@ -169,6 +187,7 @@ class TelemetryService:
                         float(trip["origin_lng"]),
                         float(trip["destination_lat"]),
                         float(trip["destination_lng"]),
+                        polyline=(cached_route or {}).get("polyline"),
                     ),
                 ]
 

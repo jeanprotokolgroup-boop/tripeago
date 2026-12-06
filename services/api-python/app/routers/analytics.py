@@ -28,8 +28,8 @@ def get_recent_alerts(
 
 
 @router.get("/trips/{trip_id}/route")
-def get_trip_route(
+async def get_trip_route(
     trip_id: str,
     auth: AuthContext = Depends(verify_jwt_or_internal),
 ):
-    return analytics_service.trip_route(auth.tenant_id, trip_id)
+    return await analytics_service.trip_route(auth.tenant_id, trip_id)

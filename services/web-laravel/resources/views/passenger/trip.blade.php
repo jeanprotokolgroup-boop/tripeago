@@ -250,7 +250,7 @@
                     </div>
 
                     <div class="w-full h-2 rounded-full bg-light-surface-container overflow-hidden">
-                        <div class="w-3/5 h-full rounded-full bg-aqua-splash"></div>
+                        <div id="trip-progress-bar" class="w-1/5 h-full rounded-full bg-aqua-splash transition-all duration-700"></div>
                     </div>
 
                     <div class="grid grid-cols-3 gap-2.5">
@@ -360,9 +360,11 @@ function appendTag(tag) {
 
 const trip = @json($trip);
 const lastPosition = @json($lastPosition);
-const routePoints = @json($routePoints);
+const routePoints = @json($routePoints ?? []);
+const plannedPolylineInitial = @json($plannedPolyline ?? []);
 const socketToken = @json($socketToken);
 const wsUrl = @json($wsUrl);
+const routeUtils = window.tripeagoRouteUtils;
 
 if (document.getElementById('trip-live-map')) {
     const map = L.map('trip-live-map').setView([trip.origin_lat, trip.origin_lng], 15);
@@ -375,17 +377,64 @@ if (document.getElementById('trip-live-map')) {
         L.circle([trip.origin_lat, trip.origin_lng], { radius: 450, color: '#85CED1', fillColor: '#85CED1', fillOpacity: 0.18 }).addTo(map);
     }
 
+    let streetPath = (Array.isArray(plannedPolylineInitial) && plannedPolylineInitial.length >= 2)
+        ? plannedPolylineInitial
+        : [[trip.origin_lat, trip.origin_lng], [trip.destination_lat, trip.destination_lng]];
+
+    const plannedLine = L.polyline(streetPath, {
+        color: '#176078', weight: 5, opacity: 0.65, dashArray: '8 6'
+    }).addTo(map);
+
     const trailCoords = (routePoints || []).map(p => [p.lat, p.lng]);
-    const trailLine = L.polyline(trailCoords.length ? trailCoords : [[trip.origin_lat, trip.origin_lng]], { color: '#00E5FF', weight: 6 }).addTo(map);
+    const trailLine = L.polyline(trailCoords.length ? trailCoords : [[trip.origin_lat, trip.origin_lng]], {
+        color: '#00E5FF', weight: 6, opacity: 0.95
+    }).addTo(map);
 
     let driverMarker = null;
+    let lastProj = null;
+
+    function rebuildTrailFromHistory(lat, lng) {
+        if (!routeUtils || streetPath.length < 2) return null;
+        const proj = routeUtils.projectOntoPolyline(lat, lng, streetPath);
+        if (proj.distanceMeters <= 120) {
+            trailLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, proj));
+            lastProj = proj;
+        }
+        return proj;
+    }
+
     function updateDriverMarker(lat, lng, speed) {
+        const isFirst = !driverMarker;
         if (!driverMarker) {
-            driverMarker = L.circleMarker([lat, lng], { radius: 12, color: '#176078', weight: 3, fillColor: '#FFC247', fillOpacity: 1 }).addTo(map).bindPopup('Chofer en vivo');
+            driverMarker = L.circleMarker([lat, lng], {
+                radius: 11, color: '#FFFFFF', weight: 3, fillColor: '#FFC247', fillOpacity: 1
+            }).addTo(map).bindPopup('Chofer en vivo');
+        }
+
+        if (routeUtils && streetPath.length >= 2) {
+            const proj = routeUtils.projectOntoPolyline(lat, lng, streetPath);
+            if (proj.distanceMeters <= 120) {
+                const animPts = (!isFirst && lastProj)
+                    ? routeUtils.slicePolylineBetween(streetPath, lastProj, proj)
+                    : [proj.point];
+                routeUtils.animateMarker(driverMarker, animPts, isFirst ? 0 : 1400);
+                trailLine.setLatLngs(routeUtils.slicePolylineUpTo(streetPath, proj));
+                lastProj = proj;
+
+                const bar = document.getElementById('trip-progress-bar');
+                if (bar) {
+                    const pct = Math.max(12, Math.min(100, Math.round(proj.progressRatio * 100)));
+                    bar.style.width = `${pct}%`;
+                }
+            } else {
+                driverMarker.setLatLng([lat, lng]);
+                trailLine.addLatLng([lat, lng]);
+            }
         } else {
             driverMarker.setLatLng([lat, lng]);
+            trailLine.addLatLng([lat, lng]);
         }
-        trailLine.addLatLng([lat, lng]);
+
         map.panTo([lat, lng], { animate: true });
         const spd = document.getElementById('live-speed');
         if (spd) spd.textContent = `${Number(speed || 0).toFixed(1)} km/h`;
@@ -396,7 +445,28 @@ if (document.getElementById('trip-live-map')) {
     if (lastPosition && lastPosition.lat && lastPosition.lng) {
         updateDriverMarker(lastPosition.lat, lastPosition.lng, lastPosition.speed_kmh);
     } else {
-        map.fitBounds([[trip.origin_lat, trip.origin_lng], [trip.destination_lat, trip.destination_lng]], { padding: [55, 55] });
+        map.fitBounds(plannedLine.getBounds(), { padding: [55, 55] });
+    }
+
+    if (routeUtils) {
+        routeUtils.ensureStreetPolyline(
+            plannedPolylineInitial,
+            trip.origin_lat,
+            trip.origin_lng,
+            trip.destination_lat,
+            trip.destination_lng
+        ).then((resolved) => {
+            if (Array.isArray(resolved) && resolved.length >= 2) {
+                streetPath = resolved;
+                plannedLine.setLatLngs(streetPath);
+                if (lastPosition && lastPosition.lat && lastPosition.lng) {
+                    const p = rebuildTrailFromHistory(lastPosition.lat, lastPosition.lng);
+                    if (p && driverMarker) driverMarker.setLatLng(p.point);
+                } else {
+                    map.fitBounds(plannedLine.getBounds(), { padding: [55, 55] });
+                }
+            }
+        });
     }
 
     if (socketToken && typeof io !== 'undefined') {

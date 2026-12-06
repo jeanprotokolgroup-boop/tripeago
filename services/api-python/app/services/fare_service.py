@@ -67,6 +67,27 @@ class FareService:
         cache_service.set_geocode(tenant_id, query, fresh)
         return {**fresh, "cached": False}
 
+    async def get_route_data(
+        self,
+        tenant_id: str,
+        origin_lat: float,
+        origin_lng: float,
+        dest_lat: float,
+        dest_lng: float,
+    ) -> tuple[dict[str, Any], bool]:
+        assert_venezuela(origin_lat, origin_lng, "coordenadas de origen")
+        assert_venezuela(dest_lat, dest_lng, "coordenadas de destino")
+
+        cached_route = cache_service.get_route(tenant_id, origin_lat, origin_lng, dest_lat, dest_lng)
+        if cached_route and len(cached_route.get("polyline") or []) >= 2:
+            # Si lo cacheado era un fallback lineal de 2 puntos, intentar refrescar con calles reales
+            if cached_route.get("source") != "haversine_fallback":
+                return cached_route, True
+
+        fresh_route = await external_clients.get_route(origin_lat, origin_lng, dest_lat, dest_lng)
+        cache_service.set_route(tenant_id, origin_lat, origin_lng, dest_lat, dest_lng, fresh_route)
+        return fresh_route, False
+
     async def quote(self, tenant_id: str, payload: FareQuoteRequest) -> dict[str, Any]:
         cache_hits = {"bcv_rate": False, "origin_geocode": False, "destination_geocode": False, "route": False}
 
@@ -98,17 +119,9 @@ class FareService:
         assert_venezuela(o_lat, o_lng, "coordenadas de origen")
         assert_venezuela(d_lat, d_lng, "coordenadas de destino")
 
-        # Ruta OSRM + Tasa BCV en paralelo (con caché Redis -> fallback automático)
-        async def _resolve_route() -> tuple[dict[str, Any], bool]:
-            cached_route = cache_service.get_route(tenant_id, o_lat, o_lng, d_lat, d_lng)
-            if cached_route:
-                return cached_route, True
-            fresh_route = await external_clients.get_route(o_lat, o_lng, d_lat, d_lng)
-            cache_service.set_route(tenant_id, o_lat, o_lng, d_lat, d_lng, fresh_route)
-            return fresh_route, False
-
+        # Ruta OSRM (calles reales) + Tasa BCV en paralelo (con caché Redis -> fallback automático)
         (route_data, route_cached), (bcv_data, bcv_cached) = await asyncio.gather(
-            _resolve_route(),
+            self.get_route_data(tenant_id, o_lat, o_lng, d_lat, d_lng),
             self.get_bcv_rate(tenant_id),
         )
         cache_hits["route"] = route_cached

@@ -88,6 +88,209 @@
                 }
             }
         };
+
+        // Utilidades de seguimiento y simulación GPS exacto por calles reales (OSRM / OSM)
+        window.tripeagoRouteUtils = (function () {
+            const EARTH_R = 6371000;
+            const toRad = (deg) => (deg * Math.PI) / 180;
+            const toDeg = (rad) => (rad * 180) / Math.PI;
+
+            function haversineMeters(a, b) {
+                const dLat = toRad(b[0] - a[0]);
+                const dLng = toRad(b[1] - a[1]);
+                const lat1 = toRad(a[0]);
+                const lat2 = toRad(b[0]);
+                const s = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * (Math.sin(dLng / 2) ** 2);
+                return 2 * EARTH_R * Math.asin(Math.min(1, Math.sqrt(s)));
+            }
+
+            function computeBearing(a, b) {
+                const lat1 = toRad(a[0]);
+                const lat2 = toRad(b[0]);
+                const dLng = toRad(b[1] - a[1]);
+                const y = Math.sin(dLng) * Math.cos(lat2);
+                const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+                return Math.round((toDeg(Math.atan2(y, x)) + 360) % 360);
+            }
+
+            function totalLengthMeters(polyline) {
+                let sum = 0;
+                for (let i = 0; i < polyline.length - 1; i++) {
+                    sum += haversineMeters(polyline[i], polyline[i + 1]);
+                }
+                return sum;
+            }
+
+            // Remuestrea una polilínea de calles conservando esquinas y curvas con pasos uniformes
+            function resamplePolyline(polyline, stepMeters = 60) {
+                if (!Array.isArray(polyline) || polyline.length < 2) return polyline || [];
+                const out = [polyline[0]];
+                for (let i = 0; i < polyline.length - 1; i++) {
+                    const a = polyline[i];
+                    const b = polyline[i + 1];
+                    const segLen = haversineMeters(a, b);
+                    if (segLen > stepMeters) {
+                        const steps = Math.ceil(segLen / stepMeters);
+                        for (let s = 1; s < steps; s++) {
+                            const t = s / steps;
+                            out.push([
+                                Number((a[0] + (b[0] - a[0]) * t).toFixed(6)),
+                                Number((a[1] + (b[1] - a[1]) * t).toFixed(6)),
+                            ]);
+                        }
+                    }
+                    out.push(b);
+                }
+                return out;
+            }
+
+            // Proyecta un punto GPS sobre el segmento de calle más cercano
+            function projectOntoPolyline(lat, lng, polyline) {
+                if (!Array.isArray(polyline) || polyline.length < 2) {
+                    return { point: [lat, lng], segmentIndex: 0, distanceMeters: 0, progressRatio: 0 };
+                }
+                const cosLat = Math.cos(toRad(lat));
+                let bestDist = Infinity;
+                let bestPoint = polyline[0];
+                let bestSeg = 0;
+                let bestCum = 0;
+                let cumBefore = 0;
+                const total = Math.max(1, totalLengthMeters(polyline));
+
+                for (let i = 0; i < polyline.length - 1; i++) {
+                    const a = polyline[i];
+                    const b = polyline[i + 1];
+                    const ax = a[1] * cosLat, ay = a[0];
+                    const bx = b[1] * cosLat, by = b[0];
+                    const px = lng * cosLat, py = lat;
+                    const dx = bx - ax, dy = by - ay;
+                    const lenSq = dx * dx + dy * dy;
+                    let t = lenSq > 0 ? ((px - ax) * dx + (py - ay) * dy) / lenSq : 0;
+                    t = Math.max(0, Math.min(1, t));
+                    const proj = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+                    const d = haversineMeters([lat, lng], proj);
+                    const segLen = haversineMeters(a, b);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestPoint = proj;
+                        bestSeg = i;
+                        bestCum = cumBefore + segLen * t;
+                    }
+                    cumBefore += segLen;
+                }
+                return {
+                    point: bestPoint,
+                    segmentIndex: bestSeg,
+                    distanceMeters: bestDist,
+                    progressRatio: Math.max(0, Math.min(1, bestCum / total)),
+                };
+            }
+
+            function slicePolylineUpTo(polyline, proj) {
+                if (!Array.isArray(polyline) || polyline.length < 2) return polyline || [];
+                const idx = Math.max(0, Math.min(polyline.length - 2, proj.segmentIndex || 0));
+                const slice = polyline.slice(0, idx + 1);
+                slice.push(proj.point);
+                return slice;
+            }
+
+            function slicePolylineBetween(polyline, fromProj, toProj) {
+                if (!Array.isArray(polyline) || polyline.length < 2 || !fromProj || !toProj) {
+                    return toProj ? [toProj.point] : [];
+                }
+                if (toProj.progressRatio < fromProj.progressRatio) {
+                    return [fromProj.point, toProj.point];
+                }
+                const pts = [fromProj.point];
+                const startIdx = (fromProj.segmentIndex || 0) + 1;
+                const endIdx = toProj.segmentIndex || 0;
+                for (let i = startIdx; i <= endIdx && i < polyline.length; i++) {
+                    pts.push(polyline[i]);
+                }
+                pts.push(toProj.point);
+                return pts;
+            }
+
+            const animMap = new WeakMap();
+            function animateMarker(marker, points, durationMs = 1400) {
+                if (!marker || !Array.isArray(points) || points.length === 0) return;
+                if (animMap.has(marker)) {
+                    cancelAnimationFrame(animMap.get(marker));
+                }
+                if (points.length === 1) {
+                    marker.setLatLng(points[0]);
+                    return;
+                }
+                const cum = [0];
+                let total = 0;
+                for (let i = 0; i < points.length - 1; i++) {
+                    total += haversineMeters(points[i], points[i + 1]);
+                    cum.push(total);
+                }
+                if (total < 1) {
+                    marker.setLatLng(points[points.length - 1]);
+                    return;
+                }
+                const start = performance.now();
+                function frame(now) {
+                    const p = Math.min(1, (now - start) / durationMs);
+                    const targetDist = total * p;
+                    let i = 0;
+                    while (i < cum.length - 2 && cum[i + 1] < targetDist) i++;
+                    const segDist = Math.max(0.001, cum[i + 1] - cum[i]);
+                    const localT = Math.max(0, Math.min(1, (targetDist - cum[i]) / segDist));
+                    const a = points[i], b = points[i + 1];
+                    marker.setLatLng([a[0] + (b[0] - a[0]) * localT, a[1] + (b[1] - a[1]) * localT]);
+                    if (p < 1) {
+                        animMap.set(marker, requestAnimationFrame(frame));
+                    } else {
+                        animMap.delete(marker);
+                    }
+                }
+                animMap.set(marker, requestAnimationFrame(frame));
+            }
+
+            async function ensureStreetPolyline(initialPolyline, oLat, oLng, dLat, dLng) {
+                if (Array.isArray(initialPolyline) && initialPolyline.length >= 3) {
+                    return initialPolyline;
+                }
+                const coords = `${oLng},${oLat};${dLng},${dLat}`;
+                const endpoints = [
+                    `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`,
+                    `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coords}?overview=full&geometries=geojson`,
+                ];
+                for (const url of endpoints) {
+                    try {
+                        const ctrl = new AbortController();
+                        const timer = setTimeout(() => ctrl.abort(), 5000);
+                        const resp = await fetch(url, { signal: ctrl.signal });
+                        clearTimeout(timer);
+                        if (!resp.ok) continue;
+                        const data = await resp.json();
+                        const rawCoords = data?.routes?.[0]?.geometry?.coordinates;
+                        if (Array.isArray(rawCoords) && rawCoords.length >= 3) {
+                            return rawCoords.map(c => [Number(c[1].toFixed(6)), Number(c[0].toFixed(6))]);
+                        }
+                    } catch {
+                        // probar siguiente servidor
+                    }
+                }
+                return Array.isArray(initialPolyline) && initialPolyline.length >= 2
+                    ? initialPolyline
+                    : [[oLat, oLng], [dLat, dLng]];
+            }
+
+            return {
+                haversineMeters,
+                computeBearing,
+                resamplePolyline,
+                projectOntoPolyline,
+                slicePolylineUpTo,
+                slicePolylineBetween,
+                animateMarker,
+                ensureStreetPolyline,
+            };
+        })();
     </script>
 
     <!-- Socket.IO Client 4.8.4 (WSS directo hacia Node :3001) -->

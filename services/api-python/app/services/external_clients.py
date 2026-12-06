@@ -98,35 +98,41 @@ class ExternalClients:
         self, origin_lat: float, origin_lng: float, dest_lat: float, dest_lng: float
     ) -> dict[str, Any]:
         haversine_dist = haversine_km(origin_lat, origin_lng, dest_lat, dest_lng)
-        url = (
-            f"{settings.osrm_url.rstrip('/')}/route/v1/driving/"
-            f"{origin_lng},{origin_lat};{dest_lng},{dest_lat}"
-        )
-        try:
-            client = self._get_client()
-            resp = await client.get(
-                url,
-                params={"overview": "simplified", "geometries": "geojson"},
-            )
-            resp.raise_for_status()
-            payload = resp.json()
-            routes = payload.get("routes") or []
-            if routes:
-                route = routes[0]
-                dist_km = max(0.3, float(route["distance"]) / 1000.0)
-                dur_min = max(2, int(round(float(route["duration"]) / 60.0)))
-                coords = route.get("geometry", {}).get("coordinates", [])
-                # Convertir [lng, lat] -> [lat, lng] para Leaflet
-                polyline = [[c[1], c[0]] for c in coords]
-                return {
-                    "distance_km": round(dist_km, 3),
-                    "haversine_km": round(haversine_dist, 3),
-                    "duration_min": dur_min,
-                    "polyline": polyline,
-                    "source": "osrm",
-                }
-        except Exception as exc:
-            logger.warning("OSRM no disponible (%s); usando contingencia Haversine.", exc)
+        coords_segment = f"{origin_lng},{origin_lat};{dest_lng},{dest_lat}"
+        candidate_urls = [
+            (f"{settings.osrm_url.rstrip('/')}/route/v1/driving/{coords_segment}", "osrm"),
+            (f"https://routing.openstreetmap.de/routed-car/route/v1/driving/{coords_segment}", "osm_routed_car"),
+        ]
+        route_timeout = httpx.Timeout(max(4.0, float(settings.http_client_timeout_seconds)))
+
+        for url, source_name in candidate_urls:
+            try:
+                client = self._get_client()
+                resp = await client.get(
+                    url,
+                    params={"overview": "full", "geometries": "geojson", "steps": "false"},
+                    timeout=route_timeout,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+                routes = payload.get("routes") or []
+                if routes:
+                    route = routes[0]
+                    dist_km = max(0.3, float(route["distance"]) / 1000.0)
+                    dur_min = max(2, int(round(float(route["duration"]) / 60.0)))
+                    coords = route.get("geometry", {}).get("coordinates", [])
+                    # Convertir [lng, lat] -> [lat, lng] para Leaflet con traza exacta por calles
+                    polyline = [[round(float(c[1]), 6), round(float(c[0]), 6)] for c in coords if len(c) >= 2]
+                    if len(polyline) >= 2:
+                        return {
+                            "distance_km": round(dist_km, 3),
+                            "haversine_km": round(haversine_dist, 3),
+                            "duration_min": dur_min,
+                            "polyline": polyline,
+                            "source": source_name,
+                        }
+            except Exception as exc:
+                logger.warning("Ruta %s no disponible (%s); probando siguiente.", source_name, exc)
 
         fallback_km = max(0.5, haversine_dist * 1.25)
         fallback_min = max(3, int(round((fallback_km / 24.0) * 60.0)))

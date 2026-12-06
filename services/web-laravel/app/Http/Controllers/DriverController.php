@@ -39,6 +39,20 @@ class DriverController
             : [];
         $history = $responses['history']?->json('trips', []) ?? [];
 
+        $plannedPolyline = [];
+        $routePoints = [];
+        if ($activeTrip && !empty($activeTrip['id'])) {
+            try {
+                $routeResp = $this->clients->python()->get("/analytics/trips/{$activeTrip['id']}/route");
+                if ($routeResp->successful()) {
+                    $plannedPolyline = $routeResp->json('planned_polyline', []) ?? [];
+                    $routePoints = $routeResp->json('points', []) ?? [];
+                }
+            } catch (\Throwable) {
+                // fallback cliente OSRM
+            }
+        }
+
         return view('driver.dashboard', [
             'user' => $profile['user'],
             'driverProfile' => $profile['driver_profile'] ?? null,
@@ -46,6 +60,8 @@ class DriverController
             'activeTrip' => $activeTrip,
             'availableTrips' => $availableTrips,
             'history' => $history,
+            'plannedPolyline' => $plannedPolyline,
+            'routePoints' => $routePoints,
             'socketToken' => $responses['socket']?->json('socket_token'),
             'wsUrl' => config('services.node.public_ws_url'),
         ]);
