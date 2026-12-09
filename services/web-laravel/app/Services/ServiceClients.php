@@ -9,12 +9,31 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
- * ServiceClients — Capa única de comunicación HTTP de Laravel hacia Node (:3001) y Python (:8001).
+ * ServiceClients — Capa única de comunicación HTTP de Laravel hacia Auth (:8100), Node (:3001) y Python (:8001).
  * Regla arquitectónica: timeout estricto de 2 segundos en local (configurable en Render),
  * cabecera X-Internal-Key, sin acceso directo a PostgreSQL ni Redis.
  */
 class ServiceClients
 {
+    public function authApi(?string $jwt = null, bool $internal = false): PendingRequest
+    {
+        $token = $jwt ?? session('jwt');
+        $headers = ['Accept' => 'application/json'];
+        if ($internal) {
+            $headers['X-Internal-Key'] = (string) config('services.security.internal_key');
+        }
+
+        $timeout = (float) config('services.auth_api.timeout', 2.0);
+        $connectTimeout = $timeout <= 2.0 ? 1.5 : min(5.0, $timeout);
+
+        $client = Http::baseUrl((string) config('services.auth_api.url'))
+            ->timeout($timeout)
+            ->connectTimeout($connectTimeout)
+            ->withHeaders($headers);
+
+        return $token ? $client->withToken($token) : $client;
+    }
+
     public function node(?string $jwt = null, bool $internal = false): PendingRequest
     {
         $token = $jwt ?? session('jwt');
@@ -75,8 +94,10 @@ class ServiceClients
         $internalKey = (string) config('services.security.internal_key');
         $nodeUrl = (string) config('services.node.url');
         $pythonUrl = (string) config('services.python.url');
+        $authUrl = (string) config('services.auth_api.url');
         $nodeTimeout = (float) config('services.node.timeout', 2.0);
         $pythonTimeout = (float) config('services.python.timeout', 2.0);
+        $authTimeout = (float) config('services.auth_api.timeout', 2.0);
 
         $raw = Http::pool(function (Pool $pool) use (
             $requests,
@@ -85,14 +106,25 @@ class ServiceClients
             $internalKey,
             $nodeUrl,
             $pythonUrl,
+            $authUrl,
             $nodeTimeout,
-            $pythonTimeout
+            $pythonTimeout,
+            $authTimeout
         ) {
             $calls = [];
             foreach ($requests as $key => $spec) {
-                $isPython = ($spec['service'] ?? 'node') === 'python';
-                $baseUrl = $isPython ? $pythonUrl : $nodeUrl;
-                $timeout = $isPython ? $pythonTimeout : $nodeTimeout;
+                $service = (string) ($spec['service'] ?? 'node');
+                $isPython = $service === 'python';
+                $baseUrl = match ($service) {
+                    'python' => $pythonUrl,
+                    'auth' => $authUrl,
+                    default => $nodeUrl,
+                };
+                $timeout = match ($service) {
+                    'python' => $pythonTimeout,
+                    'auth' => $authTimeout,
+                    default => $nodeTimeout,
+                };
                 $connectTimeout = $timeout <= 2.0 ? 1.5 : min(5.0, $timeout);
                 $headers = ['Accept' => 'application/json'];
 
@@ -168,7 +200,7 @@ class ServiceClients
     public function fetchSocketToken(): ?string
     {
         try {
-            $resp = $this->node()->post('/api/auth/socket-token');
+            $resp = $this->authApi()->post('/api/auth/socket-token');
             if ($resp->successful()) {
                 return $resp->json('socket_token');
             }

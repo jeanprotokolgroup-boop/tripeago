@@ -17,11 +17,11 @@ class DriverController
         $profile = ['user' => session('user'), 'driver_profile' => session('driver_profile'), 'vehicle' => session('vehicle')];
 
         $responses = $this->clients->parallel([
-            'me' => ['service' => 'node', 'path' => '/api/auth/me'],
+            'me' => ['service' => 'auth', 'path' => '/api/auth/me'],
             'active' => ['service' => 'node', 'path' => '/api/trips/active/current'],
             'available' => ['service' => 'node', 'path' => '/api/trips/available'],
             'history' => ['service' => 'node', 'path' => '/api/trips/history?limit=15'],
-            'socket' => ['service' => 'node', 'method' => 'post', 'path' => '/api/auth/socket-token'],
+            'socket' => ['service' => 'auth', 'method' => 'post', 'path' => '/api/auth/socket-token'],
         ]);
 
         if ($responses['me']) {
@@ -72,7 +72,7 @@ class DriverController
     {
         $profile = ['user' => session('user'), 'driver_profile' => session('driver_profile'), 'vehicle' => session('vehicle')];
         try {
-            $meResp = $this->clients->node()->get('/api/auth/me');
+            $meResp = $this->clients->authApi()->get('/api/auth/me');
             if ($meResp->successful()) {
                 $profile = $meResp->json();
                 session([

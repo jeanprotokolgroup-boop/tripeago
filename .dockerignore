@@ -6,5 +6,7 @@ services/*/.env
 **/__pycache__
 **/.venv
 *.log
+*.rar
+api.rar
 stitch_venezuelan_slang_image_generator
 GoTrip_V4.docx

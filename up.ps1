@@ -80,6 +80,7 @@ function Wait-Health($Name, $Url) {
     Write-Warning "$Name tardó más de lo esperado en responder ($Url)"
 }
 
+Wait-Health "API Laravel Auth (:8100)" "http://127.0.0.1:8100/health"
 Wait-Health "API Node (:3001)" "http://127.0.0.1:3001/health"
 Wait-Health "API Python (:8001)" "http://127.0.0.1:8001/health"
 Wait-Health "Web Laravel (:8000)" "http://127.0.0.1:8000/health"
@@ -96,6 +97,7 @@ Write-Host ""
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host " TripeaGo está LISTO" -ForegroundColor Green
 Write-Host "  Web Laravel : http://localhost:8000"
+Write-Host "  API Auth    : http://localhost:8100/health"
 Write-Host "  API Node    : http://localhost:3001/health"
 Write-Host "  API Python  : http://localhost:8001/docs"
 Write-Host "  Cuentas seed (clave: TripeaGo2026!):"

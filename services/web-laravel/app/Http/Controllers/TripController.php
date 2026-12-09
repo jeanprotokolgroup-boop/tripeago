@@ -112,7 +112,7 @@ class TripController
         $responses = $this->clients->parallel([
             'trip' => ['service' => 'node', 'path' => "/api/trips/{$id}"],
             'route' => ['service' => 'python', 'path' => "/analytics/trips/{$id}/route"],
-            'socket' => ['service' => 'node', 'method' => 'post', 'path' => '/api/auth/socket-token'],
+            'socket' => ['service' => 'auth', 'method' => 'post', 'path' => '/api/auth/socket-token'],
         ]);
 
         if (!$responses['trip']) {
@@ -176,7 +176,7 @@ class TripController
     {
         $responses = $this->clients->parallel([
             'history' => ['service' => 'node', 'path' => '/api/trips/history'],
-            'me' => ['service' => 'node', 'path' => '/api/auth/me'],
+            'me' => ['service' => 'auth', 'path' => '/api/auth/me'],
         ]);
 
         $trips = $responses['history']?->json('trips', []) ?? [];

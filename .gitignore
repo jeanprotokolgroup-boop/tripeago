@@ -1,6 +1,7 @@
 # Environment
 .env
 services/web-laravel/.env
+services/api-laravel/.env
 services/api-node/.env
 services/api-python/.env
 
@@ -9,6 +10,18 @@ node_modules/
 services/api-node/node_modules/
 services/web-laravel/node_modules/
 services/web-laravel/vendor/
+services/api-laravel/vendor/
+services/api-laravel/node_modules/
+services/api-laravel/storage/framework/sessions/*
+services/api-laravel/storage/framework/views/*
+services/api-laravel/storage/framework/cache/data/*
+services/api-laravel/storage/logs/*.log
+services/api-laravel/bootstrap/cache/*.php
+!services/api-laravel/storage/framework/sessions/.gitkeep
+!services/api-laravel/storage/framework/views/.gitkeep
+!services/api-laravel/storage/framework/cache/data/.gitkeep
+!services/api-laravel/storage/logs/.gitkeep
+!services/api-laravel/bootstrap/cache/.gitkeep
 services/api-python/.venv/
 services/api-python/__pycache__/
 **/__pycache__/
@@ -34,6 +47,8 @@ Thumbs.db
 
 # Local design/reference source files (not needed for Render deploy)
 *.zip
+*.rar
+api.rar
 *.docx
 logo.jpeg
 WhatsApp Image*.jpeg

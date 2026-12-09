@@ -24,7 +24,7 @@ class AdminController
             'drivers' => ['service' => 'node', 'path' => '/api/admin/drivers'],
             'metrics' => ['service' => 'python', 'path' => '/analytics/metrics'],
             'alerts' => ['service' => 'python', 'path' => '/analytics/alerts?limit=30'],
-            'socket' => ['service' => 'node', 'method' => 'post', 'path' => '/api/auth/socket-token'],
+            'socket' => ['service' => 'auth', 'method' => 'post', 'path' => '/api/auth/socket-token'],
         ]);
 
         return view('admin.dashboard', [

@@ -17,10 +17,13 @@ class DemoController
     public function index(): View
     {
         $responses = $this->clients->parallel([
+            'auth_api' => ['service' => 'auth', 'path' => '/health', 'auth' => false],
             'node' => ['service' => 'node', 'path' => '/health', 'auth' => false],
             'python' => ['service' => 'python', 'path' => '/health', 'auth' => false, 'internal' => false],
         ]);
 
+        $authHealth = $responses['auth_api']?->json()
+            ?? ['status' => 'unreachable', 'postgres' => 'unknown'];
         $nodeHealth = $responses['node']?->json()
             ?? ['status' => 'unreachable', 'postgres' => 'unknown', 'redis' => 'unknown'];
         $pythonHealth = $responses['python']?->json()
@@ -66,6 +69,7 @@ class DemoController
         ];
 
         return view('demo.index', [
+            'authHealth' => $authHealth,
             'nodeHealth' => $nodeHealth,
             'pythonHealth' => $pythonHealth,
             'demoAccounts' => $demoAccounts,
@@ -93,13 +97,13 @@ class DemoController
         }
 
         try {
-            $resp = $this->clients->node()->post('/api/auth/login', [
+            $resp = $this->clients->authApi()->post('/api/auth/login', [
                 'email' => $email,
                 'password' => 'TripeaGo2026!',
                 'tenant_slug' => config('services.tenant.default_slug', 'tripeago-ve'),
             ]);
         } catch (\Throwable) {
-            return redirect()->route('demo.index')->with('error', 'El servicio API Node (:3001) no respondió a tiempo.');
+            return redirect()->route('demo.index')->with('error', 'El servicio API Laravel Auth (:8100) no respondió a tiempo.');
         }
 
         if (!$resp->successful()) {

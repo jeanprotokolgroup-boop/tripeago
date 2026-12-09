@@ -37,7 +37,7 @@ class AuthController
         ]);
 
         try {
-            $resp = $this->clients->node()->post('/api/auth/login', [
+            $resp = $this->clients->authApi()->post('/api/auth/login', [
                 'email' => $validated['email'],
                 'password' => $validated['password'],
                 'tenant_slug' => $validated['tenant_slug'] ?: config('services.tenant.default_slug'),
@@ -76,7 +76,7 @@ class AuthController
         ]);
 
         try {
-            $resp = $this->clients->node()->post('/api/auth/register', [
+            $resp = $this->clients->authApi()->post('/api/auth/register', [
                 'full_name' => $validated['full_name'],
                 'email' => $validated['email'],
                 'phone' => $validated['phone'] ?? null,
@@ -138,7 +138,7 @@ class AuthController
         }
 
         try {
-            $resp = $this->clients->node()->patch('/api/auth/me', $payload);
+            $resp = $this->clients->authApi()->patch('/api/auth/me', $payload);
         } catch (\Throwable) {
             return back()->with('error', 'Timeout actualizando el perfil.');
         }
@@ -157,6 +157,14 @@ class AuthController
 
     public function logout(Request $request): RedirectResponse
     {
+        try {
+            if (session('jwt')) {
+                $this->clients->authApi()->post('/api/auth/logout');
+            }
+        } catch (\Throwable) {
+            // Cierre stateless en sesión aunque Auth API no responda
+        }
+
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         return redirect()->route('login')->with('success', 'Sesión cerrada. ¡Nos vemos en la vía!');

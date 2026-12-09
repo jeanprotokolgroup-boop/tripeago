@@ -13,6 +13,10 @@ $normalizeServiceUrl = static function (?string $raw, string $fallback, bool $pr
 };
 
 return [
+    'auth_api' => [
+        'url' => $normalizeServiceUrl(env('AUTH_API_URL'), 'http://localhost:8100', false),
+        'timeout' => (float) env('SERVICE_HTTP_TIMEOUT', 2.0),
+    ],
     'node' => [
         'url' => $normalizeServiceUrl(env('NODE_API_URL'), 'http://localhost:3001', false),
         'public_ws_url' => $normalizeServiceUrl(env('NODE_PUBLIC_WS_URL'), 'http://localhost:3001', true),

@@ -34,15 +34,17 @@
     </section>
 
     <!-- Estado en vivo de la infraestructura -->
-    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         @php
             $pgOk = ($nodeHealth['postgres'] ?? '') === 'connected';
             $rdOk = ($nodeHealth['redis'] ?? '') === 'connected';
+            $authOk = ($authHealth['status'] ?? '') === 'ok';
             $nodeOk = ($nodeHealth['status'] ?? '') === 'ok';
             $pyOk = ($pythonHealth['status'] ?? '') === 'ok';
         @endphp
         @foreach ([
-            ['name' => 'Laravel 13 / PHP', 'sub' => "v{$phpVersion} (:8000)", 'ok' => true],
+            ['name' => 'Web Laravel 13', 'sub' => "v{$phpVersion} (:8000)", 'ok' => true],
+            ['name' => 'API Laravel Auth', 'sub' => 'Laravel 12 / JWT (:8100)', 'ok' => $authOk],
             ['name' => 'API Node + WSS', 'sub' => 'Express 5 / Socket.IO (:3001)', 'ok' => $nodeOk],
             ['name' => 'API Python FastAPI', 'sub' => 'Tarifas / Telemetría (:8001)', 'ok' => $pyOk],
             ['name' => 'PostgreSQL 18 RLS', 'sub' => 'Multitenant Single Writer', 'ok' => $pgOk],
