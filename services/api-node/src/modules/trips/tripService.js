@@ -128,7 +128,7 @@ export const tripService = {
    * CU-10: Activar / desactivar disponibilidad del conductor ("En el ruedo")
    */
   async setDriverAvailability(user, isOnline) {
-    return withTenant(user.tenantId, async (client) => {
+    const updated = await withTenant(user.tenantId, async (client) => {
       const dpRes = await client.query(
         `SELECT dp.id, dp.approval_status,
                 (SELECT id FROM vehicles v WHERE v.driver_profile_id = dp.id AND v.is_active = TRUE LIMIT 1) AS vehicle_id
@@ -161,6 +161,13 @@ export const tripService = {
       );
       return upd.rows[0];
     });
+
+    realtimeEmitter?.emitDriverAvailability?.(user.tenantId, {
+      driver_id: user.id,
+      is_online: Boolean(isOnline),
+    });
+
+    return updated;
   },
 
   /**
@@ -580,11 +587,22 @@ export const tripService = {
         `SELECT t.*,
                 p.full_name AS passenger_name,
                 d.full_name AS driver_name,
-                v.plate AS vehicle_plate, v.brand AS vehicle_brand, v.model AS vehicle_model
+                v.plate AS vehicle_plate, v.brand AS vehicle_brand, v.model AS vehicle_model,
+                v.category AS vehicle_category, v.color AS vehicle_color,
+                tp.lat AS tp_lat, tp.lng AS tp_lng, tp.speed_kmh AS tp_speed_kmh,
+                tp.heading AS tp_heading, tp.recorded_at AS tp_recorded_at
          FROM trips t
          JOIN users p ON p.id = t.passenger_id
          LEFT JOIN users d ON d.id = t.driver_id
          LEFT JOIN vehicles v ON v.id = t.vehicle_id
+         LEFT JOIN LATERAL (
+           SELECT lat, lng, speed_kmh, heading, recorded_at
+           FROM telemetry_points
+           WHERE trip_id = t.id
+              OR (t.driver_id IS NOT NULL AND driver_id = t.driver_id)
+           ORDER BY recorded_at DESC
+           LIMIT 1
+         ) tp ON TRUE
          WHERE t.status IN ('requested', 'accepted', 'in_progress')
          ORDER BY t.updated_at DESC`
       );
@@ -592,10 +610,47 @@ export const tripService = {
     });
 
     const enriched = await Promise.all(
-      trips.map(async (t) => ({
-        ...t,
-        last_position: t.driver_id ? await redisStore.getDriverLastPosition(tenantId, t.driver_id) : null,
-      }))
+      trips.map(async (t) => {
+        const livePos = t.driver_id ? await redisStore.getDriverLastPosition(tenantId, t.driver_id) : null;
+        let lastPosition = null;
+        if (livePos && livePos.lat != null && livePos.lng != null) {
+          lastPosition = {
+            lat: Number(livePos.lat),
+            lng: Number(livePos.lng),
+            speed_kmh: Number(livePos.speed_kmh || 0),
+            heading: Number(livePos.heading || 0),
+            recorded_at: livePos.recorded_at || null,
+            source: 'live_gps',
+          };
+        } else if (t.tp_lat != null && t.tp_lng != null) {
+          lastPosition = {
+            lat: Number(t.tp_lat),
+            lng: Number(t.tp_lng),
+            speed_kmh: Number(t.tp_speed_kmh || 0),
+            heading: Number(t.tp_heading || 0),
+            recorded_at: t.tp_recorded_at || null,
+            source: 'last_telemetry',
+          };
+        }
+
+        const {
+          tp_lat: _1,
+          tp_lng: _2,
+          tp_speed_kmh: _3,
+          tp_heading: _4,
+          tp_recorded_at: _5,
+          ...cleanTrip
+        } = t;
+
+        return {
+          ...cleanTrip,
+          origin_lat: t.origin_lat != null ? Number(t.origin_lat) : null,
+          origin_lng: t.origin_lng != null ? Number(t.origin_lng) : null,
+          destination_lat: t.destination_lat != null ? Number(t.destination_lat) : null,
+          destination_lng: t.destination_lng != null ? Number(t.destination_lng) : null,
+          last_position: lastPosition,
+        };
+      })
     );
     return enriched;
   },

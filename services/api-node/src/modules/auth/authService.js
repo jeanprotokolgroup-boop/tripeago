@@ -4,6 +4,24 @@ import { env } from '../../config/env.js';
 import { resolveTenant, withTenant } from '../../db/pool.js';
 import { redisStore } from '../../store/redisStore.js';
 
+const BASE_ZONE_ANCHORS = [
+  { lat: 8.2974, lng: -62.7421, zone_label: 'C.C. Orinokia Mall, Alta Vista' },
+  { lat: 8.2948, lng: -62.7359, zone_label: 'C.C. Alta Vista II, Puerto Ordaz' },
+  { lat: 8.2885, lng: -62.7604, zone_label: 'Aeropuerto Manuel Carlos Piar' },
+  { lat: 8.2798, lng: -62.7634, zone_label: 'Unare II, Puerto Ordaz' },
+  { lat: 8.3016, lng: -62.7285, zone_label: 'Villa Colombia, Puerto Ordaz' },
+  { lat: 8.3522, lng: -62.6686, zone_label: 'Centro de San Félix' },
+];
+
+function pickBaseZoneAnchor(userId) {
+  const str = String(userId || '');
+  let hash = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+  }
+  return BASE_ZONE_ANCHORS[hash % BASE_ZONE_ANCHORS.length];
+}
+
 function normalizeAndValidateAvatarUrl(avatar_url) {
   if (avatar_url === undefined || avatar_url === null) {
     return undefined;
@@ -484,10 +502,10 @@ export const authService = {
   },
 
   /**
-   * CU-15: Listar conductores con su perfil y vehículo (Admin)
+   * CU-15: Listar conductores con su perfil, vehículo y última ubicación (Admin)
    */
   async listDrivers(tenantId, { status } = {}) {
-    return withTenant(tenantId, async (client) => {
+    const rows = await withTenant(tenantId, async (client) => {
       const params = [];
       let where = '';
       if (status) {
@@ -497,16 +515,99 @@ export const authService = {
       const res = await client.query(
         `SELECT dp.id AS driver_profile_id, u.id AS user_id, u.full_name, u.email, u.phone, u.avatar_url, u.is_active,
                 dp.license_number, dp.approval_status, dp.is_online, dp.rating_avg, dp.rating_count, dp.approved_at,
-                v.id AS vehicle_id, v.plate, v.brand, v.model, v.year, v.color, v.category
+                v.id AS vehicle_id, v.plate, v.brand, v.model, v.year, v.color, v.category,
+                tp.lat AS last_tp_lat, tp.lng AS last_tp_lng, tp.speed_kmh AS last_tp_speed_kmh,
+                tp.heading AS last_tp_heading, tp.recorded_at AS last_tp_recorded_at,
+                lt.lat AS last_trip_lat, lt.lng AS last_trip_lng, lt.updated_at AS last_trip_at
          FROM driver_profiles dp
          JOIN users u ON u.id = dp.user_id
          LEFT JOIN vehicles v ON v.driver_profile_id = dp.id AND v.is_active = TRUE
+         LEFT JOIN LATERAL (
+           SELECT lat, lng, speed_kmh, heading, recorded_at
+           FROM telemetry_points
+           WHERE driver_id = u.id
+           ORDER BY recorded_at DESC
+           LIMIT 1
+         ) tp ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT COALESCE(destination_lat, origin_lat) AS lat,
+                  COALESCE(destination_lng, origin_lng) AS lng,
+                  updated_at
+           FROM trips
+           WHERE driver_id = u.id
+           ORDER BY updated_at DESC
+           LIMIT 1
+         ) lt ON TRUE
          ${where}
          ORDER BY dp.created_at DESC`,
         params
       );
       return res.rows;
     });
+
+    return Promise.all(
+      rows.map(async (d) => {
+        const livePos = await redisStore.getDriverLastPosition(tenantId, d.user_id);
+        let lastPosition = null;
+
+        if (livePos && livePos.lat != null && livePos.lng != null) {
+          lastPosition = {
+            lat: Number(livePos.lat),
+            lng: Number(livePos.lng),
+            speed_kmh: Number(livePos.speed_kmh || 0),
+            heading: Number(livePos.heading || 0),
+            recorded_at: livePos.recorded_at || null,
+            source: 'live_gps',
+          };
+        } else if (d.last_tp_lat != null && d.last_tp_lng != null) {
+          lastPosition = {
+            lat: Number(d.last_tp_lat),
+            lng: Number(d.last_tp_lng),
+            speed_kmh: Number(d.last_tp_speed_kmh || 0),
+            heading: Number(d.last_tp_heading || 0),
+            recorded_at: d.last_tp_recorded_at || null,
+            source: 'last_telemetry',
+          };
+        } else if (d.last_trip_lat != null && d.last_trip_lng != null) {
+          lastPosition = {
+            lat: Number(d.last_trip_lat),
+            lng: Number(d.last_trip_lng),
+            speed_kmh: 0,
+            heading: 0,
+            recorded_at: d.last_trip_at || null,
+            source: 'last_trip',
+          };
+        } else if (d.is_online) {
+          const anchor = pickBaseZoneAnchor(d.user_id);
+          lastPosition = {
+            lat: anchor.lat,
+            lng: anchor.lng,
+            speed_kmh: 0,
+            heading: 0,
+            recorded_at: null,
+            source: 'base_zone',
+            zone_label: anchor.zone_label,
+          };
+        }
+
+        const {
+          last_tp_lat: _1,
+          last_tp_lng: _2,
+          last_tp_speed_kmh: _3,
+          last_tp_heading: _4,
+          last_tp_recorded_at: _5,
+          last_trip_lat: _6,
+          last_trip_lng: _7,
+          last_trip_at: _8,
+          ...driverClean
+        } = d;
+
+        return {
+          ...driverClean,
+          last_position: lastPosition,
+        };
+      })
+    );
   },
 
   /**

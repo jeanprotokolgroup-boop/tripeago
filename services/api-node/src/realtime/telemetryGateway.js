@@ -158,6 +158,44 @@ export function setupTelemetryGateway(httpServer) {
         if (typeof ack === 'function') ack({ ok: false, error: err.message });
       }
     });
+
+    // Posición de conductor en línea sin viaje activo ("Pana en la calle")
+    socket.on('driver:location', async (data = {}, ack) => {
+      try {
+        if (role !== 'driver') {
+          if (typeof ack === 'function') ack({ ok: false, error: 'Solo conductores emiten ubicación' });
+          return;
+        }
+
+        const { lat, lng, speed_kmh = 0, heading = 0, recorded_at } = data;
+        if (!isInsideVenezuela(lat, lng)) {
+          if (typeof ack === 'function') {
+            ack({ ok: false, error: 'Coordenadas fuera de Venezuela (422)' });
+          }
+          return;
+        }
+
+        const payload = {
+          driver_id: userId,
+          full_name: socket.user.fullName,
+          lat: Number(lat),
+          lng: Number(lng),
+          speed_kmh: Math.max(0, Number(speed_kmh) || 0),
+          heading: ((Number(heading) || 0) % 360 + 360) % 360,
+          recorded_at: recorded_at || new Date().toISOString(),
+          source: 'live_gps',
+        };
+
+        await redisStore.setDriverLastPosition(tenantId, userId, payload);
+        io.to(`tenant:${tenantId}:admins`).emit('driver:location', payload);
+
+        if (typeof ack === 'function') {
+          ack({ ok: true, broadcasted: true, recorded_at: payload.recorded_at });
+        }
+      } catch (err) {
+        if (typeof ack === 'function') ack({ ok: false, error: err.message });
+      }
+    });
   });
 
   bindAlertSocketIo(io);
@@ -173,6 +211,9 @@ export function setupTelemetryGateway(httpServer) {
         io.to(`tenant:${tenantId}:user:${trip.driver_id}`).emit('trip:status', trip);
       }
       io.to(`tenant:${tenantId}:admins`).emit('trip:status', trip);
+    },
+    emitDriverAvailability(tenantId, payload) {
+      io.to(`tenant:${tenantId}:admins`).emit('driver:availability', payload);
     },
   });
 

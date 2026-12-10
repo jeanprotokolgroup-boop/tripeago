@@ -308,6 +308,7 @@
 @push('scripts')
 <script>
 const activeTrip = @json($activeTrip);
+const driverIsOnline = @json((bool) ($driverProfile['is_online'] ?? false));
 const plannedPolylineInitial = @json($plannedPolyline ?? []);
 const routePoints = @json($routePoints ?? []);
 const socketToken = @json($socketToken);
@@ -487,6 +488,36 @@ function simulateDeviation() {
     emitGpsPayload(devLat, devLng, 48.0, 90, 'ALERTA desvío');
 }
 
+function emitIdleDriverLocation() {
+    if (!socket || !socket.connected || activeTrip || !driverIsOnline) return;
+    const sendIdle = (lat, lng) => {
+        driverMarker?.setLatLng([lat, lng]);
+        socket.emit('driver:location', {
+            lat: Number(lat),
+            lng: Number(lng),
+            speed_kmh: 0,
+            heading: 0,
+            recorded_at: new Date().toISOString()
+        });
+    };
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                const { latitude, longitude } = pos.coords;
+                if (latitude >= 0.6 && latitude <= 12.2 && longitude >= -73.4 && longitude <= -59.8) {
+                    sendIdle(latitude, longitude);
+                } else {
+                    sendIdle(8.2974, -62.7421);
+                }
+            },
+            () => sendIdle(8.2974, -62.7421),
+            { enableHighAccuracy: true, timeout: 2200 }
+        );
+    } else {
+        sendIdle(8.2974, -62.7421);
+    }
+}
+
 if (socketToken && typeof io !== 'undefined') {
     socket = io(wsUrl, { auth: { token: socketToken }, transports: ['websocket', 'polling'] });
     socket.on('connect', () => {
@@ -497,8 +528,13 @@ if (socketToken && typeof io !== 'undefined') {
             if (activeTrip.status === 'in_progress' && gpsMode === 'sim' && !simPaused && streetReady) {
                 setTimeout(() => emitStreetStep(), 600);
             }
+        } else if (driverIsOnline) {
+            emitIdleDriverLocation();
         }
     });
+    if (!activeTrip && driverIsOnline) {
+        setInterval(emitIdleDriverLocation, 15000);
+    }
     socket.on('trip:requested', () => {
         if (!activeTrip) window.location.reload();
     });
