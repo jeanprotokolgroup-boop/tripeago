@@ -1,4 +1,4 @@
-# TripeaGo — *"Resuelve en un toque, tripeátelo sin prisa"*
+# TripeaGo — *"Resuelve en un toque, tripeátelo sin prisa - v2"*
 
 Plataforma Full-Stack multitenant de telemetría GPS y gestión de viajes en Venezuela, diseñada para **Ubuntu 24.04.x LTS** (*Noble Numbat*), **Docker Compose** y **Render**.
 
