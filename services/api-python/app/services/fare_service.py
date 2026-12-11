@@ -44,16 +44,16 @@ class FareService:
         raw = (settings.fare_base_usd + distance_km * settings.fare_per_km_usd) * meta["multiplier"]
         return round(max(settings.fare_min_usd, raw), 2)
 
-    async def get_bcv_rate(self, tenant_id: str) -> tuple[dict[str, Any], bool]:
-        cached = cache_service.get_rate(tenant_id)
+    async def get_bcv_rate(self) -> tuple[dict[str, Any], bool]:
+        cached = cache_service.get_rate()
         if cached:
             return cached, True
         fresh = await external_clients.get_bcv_rate()
-        cache_service.set_rate(tenant_id, fresh)
+        cache_service.set_rate(fresh)
         return fresh, False
 
-    async def geocode_address(self, tenant_id: str, query: str) -> dict[str, Any]:
-        cached = cache_service.get_geocode(tenant_id, query)
+    async def geocode_address(self, query: str) -> dict[str, Any]:
+        cached = cache_service.get_geocode(query)
         if cached:
             return {**cached, "cached": True}
 
@@ -64,33 +64,32 @@ class FareService:
                 detail=f"No se pudo geocodificar la dirección '{query}' dentro de Venezuela.",
             )
         assert_venezuela(fresh["lat"], fresh["lng"], f"dirección '{query}'")
-        cache_service.set_geocode(tenant_id, query, fresh)
+        cache_service.set_geocode(query, fresh)
         return {**fresh, "cached": False}
 
-    async def search_places(self, tenant_id: str, query: str, limit: int = 6) -> dict[str, Any]:
+    async def search_places(self, query: str, limit: int = 6) -> dict[str, Any]:
         clean = query.strip()
         if len(clean) < 2:
             return {"query": clean, "results": [], "cached": False}
-        cached = cache_service.get_places_search(tenant_id, clean)
+        cached = cache_service.get_places_search(clean)
         if cached is not None:
             return {"query": clean, "results": cached[:limit], "cached": True}
         results = await external_clients.search_places(clean, limit=limit)
         if results:
-            cache_service.set_places_search(tenant_id, clean, results)
+            cache_service.set_places_search(clean, results)
         return {"query": clean, "results": results, "cached": False}
 
-    async def reverse_geocode(self, tenant_id: str, lat: float, lng: float) -> dict[str, Any]:
+    async def reverse_geocode(self, lat: float, lng: float) -> dict[str, Any]:
         assert_venezuela(lat, lng, "coordenadas GPS")
-        cached = cache_service.get_reverse_geocode(tenant_id, lat, lng)
+        cached = cache_service.get_reverse_geocode(lat, lng)
         if cached:
             return {**cached, "cached": True}
         fresh = await external_clients.reverse_geocode(lat, lng)
-        cache_service.set_reverse_geocode(tenant_id, lat, lng, fresh)
+        cache_service.set_reverse_geocode(lat, lng, fresh)
         return {**fresh, "cached": False}
 
     async def get_route_data(
         self,
-        tenant_id: str,
         origin_lat: float,
         origin_lng: float,
         dest_lat: float,
@@ -99,17 +98,16 @@ class FareService:
         assert_venezuela(origin_lat, origin_lng, "coordenadas de origen")
         assert_venezuela(dest_lat, dest_lng, "coordenadas de destino")
 
-        cached_route = cache_service.get_route(tenant_id, origin_lat, origin_lng, dest_lat, dest_lng)
+        cached_route = cache_service.get_route(origin_lat, origin_lng, dest_lat, dest_lng)
         if cached_route and len(cached_route.get("polyline") or []) >= 2:
-            # Si lo cacheado era un fallback lineal de 2 puntos, intentar refrescar con calles reales
             if cached_route.get("source") != "haversine_fallback":
                 return cached_route, True
 
         fresh_route = await external_clients.get_route(origin_lat, origin_lng, dest_lat, dest_lng)
-        cache_service.set_route(tenant_id, origin_lat, origin_lng, dest_lat, dest_lng, fresh_route)
+        cache_service.set_route(origin_lat, origin_lng, dest_lat, dest_lng, fresh_route)
         return fresh_route, False
 
-    async def quote(self, tenant_id: str, payload: FareQuoteRequest) -> dict[str, Any]:
+    async def quote(self, payload: FareQuoteRequest) -> dict[str, Any]:
         cache_hits = {"bcv_rate": False, "origin_geocode": False, "destination_geocode": False, "route": False}
 
         o_lat, o_lng = payload.origin_lat, payload.origin_lng
@@ -119,13 +117,13 @@ class FareService:
 
         # Geocodificación si faltan coordenadas
         if (o_lat is None or o_lng is None) and origin_addr:
-            geo_o = await self.geocode_address(tenant_id, origin_addr)
+            geo_o = await self.geocode_address(origin_addr)
             o_lat, o_lng = geo_o["lat"], geo_o["lng"]
             origin_addr = geo_o["display_name"]
             cache_hits["origin_geocode"] = geo_o["cached"]
 
         if (d_lat is None or d_lng is None) and dest_addr:
-            geo_d = await self.geocode_address(tenant_id, dest_addr)
+            geo_d = await self.geocode_address(dest_addr)
             d_lat, d_lng = geo_d["lat"], geo_d["lng"]
             dest_addr = geo_d["display_name"]
             cache_hits["destination_geocode"] = geo_d["cached"]
@@ -136,14 +134,12 @@ class FareService:
                 detail="Debe suministrar coordenadas (lat/lng) o direcciones válidas de origen y destino.",
             )
 
-        # Validación estricta de Venezuela (422)
         assert_venezuela(o_lat, o_lng, "coordenadas de origen")
         assert_venezuela(d_lat, d_lng, "coordenadas de destino")
 
-        # Ruta OSRM (calles reales) + Tasa BCV en paralelo (con caché Redis -> fallback automático)
         (route_data, route_cached), (bcv_data, bcv_cached) = await asyncio.gather(
-            self.get_route_data(tenant_id, o_lat, o_lng, d_lat, d_lng),
-            self.get_bcv_rate(tenant_id),
+            self.get_route_data(o_lat, o_lng, d_lat, d_lng),
+            self.get_bcv_rate(),
         )
         cache_hits["route"] = route_cached
         cache_hits["bcv_rate"] = bcv_cached

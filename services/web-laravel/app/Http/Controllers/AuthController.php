@@ -33,14 +33,12 @@ class AuthController
         $validated = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
-            'tenant_slug' => ['nullable', 'string', 'max:80'],
         ]);
 
         try {
             $resp = $this->clients->authApi()->post('/api/auth/login', [
                 'email' => $validated['email'],
                 'password' => $validated['password'],
-                'tenant_slug' => $validated['tenant_slug'] ?: config('services.tenant.default_slug'),
             ]);
         } catch (\Throwable) {
             return back()->withInput()->with('error', 'El servicio de autenticación no respondió a tiempo (timeout 2s).');
@@ -72,7 +70,6 @@ class AuthController
             'password' => ['required', 'string', 'min:6', 'confirmed'],
             'role' => ['required', 'in:passenger,driver'],
             'license_number' => ['required_if:role,driver', 'nullable', 'string', 'max:60'],
-            'tenant_slug' => ['nullable', 'string', 'max:80'],
         ]);
 
         try {
@@ -83,7 +80,6 @@ class AuthController
                 'password' => $validated['password'],
                 'role' => $validated['role'],
                 'license_number' => $validated['license_number'] ?? null,
-                'tenant_slug' => $validated['tenant_slug'] ?: config('services.tenant.default_slug'),
             ]);
         } catch (\Throwable) {
             return back()->withInput()->with('error', 'No se pudo conectar con el servicio de registro (timeout 2s).');

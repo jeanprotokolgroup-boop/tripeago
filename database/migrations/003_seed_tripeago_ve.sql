@@ -5,26 +5,11 @@
 
 BEGIN;
 
--- 1. Contexto de tenant principal: TripeaGo Venezuela
-SELECT set_config('app.tenant_id', '11111111-1111-4111-8111-111111111111', true);
-
-INSERT INTO tenants (id, slug, name, country_code, currency_local, is_active)
-VALUES (
-    '11111111-1111-4111-8111-111111111111',
-    'tripeago-ve',
-    'TripeaGo Venezuela',
-    'VE',
-    'VES',
-    TRUE
-)
-ON CONFLICT (id) DO NOTHING;
-
 -- Usuarios seed (contraseña: TripeaGo2026!)
 -- Admin
-INSERT INTO users (id, tenant_id, email, password_hash, full_name, phone, role, is_active)
+INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
 VALUES (
     'aaaa1111-1111-4111-8111-111111111111',
-    '11111111-1111-4111-8111-111111111111',
     'admin@tripeago.ve',
     crypt('TripeaGo2026!', gen_salt('bf', 10)),
     'Anaicelys Brito (Central Admin)',
@@ -32,13 +17,12 @@ VALUES (
     'admin',
     TRUE
 )
-ON CONFLICT (tenant_id, email) DO NOTHING;
+ON CONFLICT (email) DO NOTHING;
 
 -- Pasajero
-INSERT INTO users (id, tenant_id, email, password_hash, full_name, phone, role, is_active)
+INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
 VALUES (
     'bbbb1111-1111-4111-8111-111111111111',
-    '11111111-1111-4111-8111-111111111111',
     'pasajero@tripeago.ve',
     crypt('TripeaGo2026!', gen_salt('bf', 10)),
     'María Alejandra Rojas',
@@ -46,13 +30,12 @@ VALUES (
     'passenger',
     TRUE
 )
-ON CONFLICT (tenant_id, email) DO NOTHING;
+ON CONFLICT (email) DO NOTHING;
 
 -- Conductor aprobado (Carlos Mendoza — Corolla AB482CD)
-INSERT INTO users (id, tenant_id, email, password_hash, full_name, phone, role, is_active)
+INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
 VALUES (
     'cccc1111-1111-4111-8111-111111111111',
-    '11111111-1111-4111-8111-111111111111',
     'conductor@tripeago.ve',
     crypt('TripeaGo2026!', gen_salt('bf', 10)),
     'Carlos Mendoza',
@@ -60,13 +43,12 @@ VALUES (
     'driver',
     TRUE
 )
-ON CONFLICT (tenant_id, email) DO NOTHING;
+ON CONFLICT (email) DO NOTHING;
 
 -- Conductor pendiente de aprobación (para probar CU-15)
-INSERT INTO users (id, tenant_id, email, password_hash, full_name, phone, role, is_active)
+INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
 VALUES (
     'cccc2222-2222-4222-8222-222222222222',
-    '11111111-1111-4111-8111-111111111111',
     'pendiente@tripeago.ve',
     crypt('TripeaGo2026!', gen_salt('bf', 10)),
     'José Gregorio Pérez',
@@ -74,13 +56,12 @@ VALUES (
     'driver',
     TRUE
 )
-ON CONFLICT (tenant_id, email) DO NOTHING;
+ON CONFLICT (email) DO NOTHING;
 
 -- Perfiles de conductores
-INSERT INTO driver_profiles (id, tenant_id, user_id, license_number, approval_status, is_online, rating_avg, rating_count, approved_by, approved_at)
+INSERT INTO driver_profiles (id, user_id, license_number, approval_status, is_online, rating_avg, rating_count, approved_by, approved_at)
 VALUES (
     'dddd1111-1111-4111-8111-111111111111',
-    '11111111-1111-4111-8111-111111111111',
     'cccc1111-1111-4111-8111-111111111111',
     'VE-LIC-20489122',
     'approved',
@@ -92,10 +73,9 @@ VALUES (
 )
 ON CONFLICT (user_id) DO NOTHING;
 
-INSERT INTO driver_profiles (id, tenant_id, user_id, license_number, approval_status, is_online, rating_avg, rating_count)
+INSERT INTO driver_profiles (id, user_id, license_number, approval_status, is_online, rating_avg, rating_count)
 VALUES (
     'dddd2222-2222-4222-8222-222222222222',
-    '11111111-1111-4111-8111-111111111111',
     'cccc2222-2222-4222-8222-222222222222',
     'VE-LIC-25901344',
     'pending',
@@ -106,10 +86,9 @@ VALUES (
 ON CONFLICT (user_id) DO NOTHING;
 
 -- Vehículo del conductor aprobado
-INSERT INTO vehicles (id, tenant_id, driver_profile_id, plate, brand, model, year, color, category, seats, is_active)
+INSERT INTO vehicles (id, driver_profile_id, plate, brand, model, year, color, category, seats, is_active)
 VALUES (
     'eeee1111-1111-4111-8111-111111111111',
-    '11111111-1111-4111-8111-111111111111',
     'dddd1111-1111-4111-8111-111111111111',
     'AB482CD',
     'Toyota',
@@ -124,7 +103,7 @@ ON CONFLICT (plate) DO NOTHING;
 
 -- Viaje completado de muestra (Plaza Altamira -> C.C. Sambil Chacao, Caracas)
 INSERT INTO trips (
-    id, tenant_id, passenger_id, driver_id, vehicle_id, status, vehicle_category,
+    id, passenger_id, driver_id, vehicle_id, status, vehicle_category,
     origin_address, origin_lat, origin_lng,
     destination_address, destination_lat, destination_lng,
     estimated_distance_km, estimated_duration_min, estimated_fare_usd, estimated_fare_ves, exchange_rate_bcv,
@@ -133,7 +112,6 @@ INSERT INTO trips (
 )
 VALUES (
     'ffff1111-1111-4111-8111-111111111111',
-    '11111111-1111-4111-8111-111111111111',
     'bbbb1111-1111-4111-8111-111111111111',
     'cccc1111-1111-4111-8111-111111111111',
     'eeee1111-1111-4111-8111-111111111111',
@@ -151,10 +129,9 @@ VALUES (
 ON CONFLICT (id) DO NOTHING;
 
 -- Calificación del viaje completado
-INSERT INTO ratings (id, tenant_id, trip_id, passenger_id, driver_id, score, comment)
+INSERT INTO ratings (id, trip_id, passenger_id, driver_id, score, comment)
 VALUES (
     '99991111-1111-4111-8111-111111111111',
-    '11111111-1111-4111-8111-111111111111',
     'ffff1111-1111-4111-8111-111111111111',
     'bbbb1111-1111-4111-8111-111111111111',
     'cccc1111-1111-4111-8111-111111111111',
@@ -164,9 +141,8 @@ VALUES (
 ON CONFLICT (trip_id) DO NOTHING;
 
 -- Puntos GPS de muestra del viaje completado
-INSERT INTO telemetry_points (tenant_id, trip_id, driver_id, lat, lng, speed_kmh, heading, recorded_at)
+INSERT INTO telemetry_points (trip_id, driver_id, lat, lng, speed_kmh, heading, recorded_at)
 SELECT
-    '11111111-1111-4111-8111-111111111111',
     'ffff1111-1111-4111-8111-111111111111',
     'cccc1111-1111-4111-8111-111111111111',
     pts.lat, pts.lng, pts.spd, pts.hdg, NOW() - pts.ago
@@ -179,32 +155,5 @@ FROM (VALUES
 WHERE NOT EXISTS (
     SELECT 1 FROM telemetry_points WHERE trip_id = 'ffff1111-1111-4111-8111-111111111111'
 );
-
--- 2. Segundo Tenant de prueba (para verificar aislamiento RLS)
-SELECT set_config('app.tenant_id', '22222222-2222-4222-8222-222222222222', true);
-
-INSERT INTO tenants (id, slug, name, country_code, currency_local, is_active)
-VALUES (
-    '22222222-2222-4222-8222-222222222222',
-    'guayana-express',
-    'Guayana Express Tenant Demo',
-    'VE',
-    'VES',
-    TRUE
-)
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO users (id, tenant_id, email, password_hash, full_name, phone, role, is_active)
-VALUES (
-    'aaaa2222-2222-4222-8222-222222222222',
-    '22222222-2222-4222-8222-222222222222',
-    'admin@guayanaexpress.ve',
-    crypt('TripeaGo2026!', gen_salt('bf', 10)),
-    'Admin Guayana Express',
-    '+58 412-5559999',
-    'admin',
-    TRUE
-)
-ON CONFLICT (tenant_id, email) DO NOTHING;
 
 COMMIT;

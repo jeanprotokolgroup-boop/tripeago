@@ -100,7 +100,6 @@ class DemoController
             $resp = $this->clients->authApi()->post('/api/auth/login', [
                 'email' => $email,
                 'password' => 'TripeaGo2026!',
-                'tenant_slug' => config('services.tenant.default_slug', 'tripeago-ve'),
             ]);
         } catch (\Throwable) {
             return redirect()->route('demo.index')->with('error', 'El servicio API Laravel Auth (:8100) no respondió a tiempo.');

@@ -87,7 +87,6 @@
 
                 <form method="POST" action="{{ route('login.submit') }}" class="flex flex-col gap-4">
                     @csrf
-                    <input type="hidden" name="tenant_slug" value="{{ old('tenant_slug', config('services.tenant.default_slug', 'tripeago-ve')) }}">
 
                     <!-- Tu correo -->
                     <label class="w-full flex flex-col gap-1.5">

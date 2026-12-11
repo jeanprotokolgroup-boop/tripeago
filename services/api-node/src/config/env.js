@@ -30,7 +30,6 @@ const databaseUrl =
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 3001),
-  defaultTenantId: process.env.DEFAULT_TENANT_ID || '11111111-1111-4111-8111-111111111111',
   databaseUrl,
   pgSsl:
     process.env.PGSSLMODE === 'require' ||

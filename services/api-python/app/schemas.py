@@ -18,7 +18,6 @@ class FareQuoteRequest(BaseModel):
 
 
 class TelemetryPointIn(BaseModel):
-    tenant_id: Optional[str] = None
     trip_id: str
     driver_id: str
     lat: float
@@ -30,7 +29,6 @@ class TelemetryPointIn(BaseModel):
 
 
 class FinalizeTripRequest(BaseModel):
-    tenant_id: Optional[str] = None
     trip_id: str
     vehicle_category: VehicleCategory = "standard"
     estimated_distance_km: float = Field(default=1.0, ge=0.0)

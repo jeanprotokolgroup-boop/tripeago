@@ -1,42 +1,27 @@
 -- =============================================================================
--- TripeaGo — Migración 001: Esquema Relacional Multitenant (PostgreSQL 18)
+-- TripeaGo — Migración 001: Esquema Relacional Unificado (PostgreSQL 18)
 -- Estados y roles en inglés en BD (traducidos en UI Blade)
 -- =============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- 1. Tenants (Empresas / Operadoras)
-CREATE TABLE IF NOT EXISTS tenants (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    slug            VARCHAR(80) NOT NULL UNIQUE,
-    name            VARCHAR(150) NOT NULL,
-    country_code    CHAR(2) NOT NULL DEFAULT 'VE',
-    currency_local  VARCHAR(10) NOT NULL DEFAULT 'VES',
-    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- 2. Users (Pasajeros, Conductores, Administradores) — Único (tenant_id, email)
+-- 1. Users (Pasajeros, Conductores, Administradores) — Correo único global
 CREATE TABLE IF NOT EXISTS users (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id       UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
-    email           VARCHAR(180) NOT NULL,
+    email           VARCHAR(180) NOT NULL UNIQUE,
     password_hash   VARCHAR(255) NOT NULL,
     full_name       VARCHAR(150) NOT NULL,
     phone           VARCHAR(40),
     role            VARCHAR(20) NOT NULL CHECK (role IN ('passenger', 'driver', 'admin')),
     is_active       BOOLEAN NOT NULL DEFAULT TRUE,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_users_tenant_email UNIQUE (tenant_id, email)
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_users_tenant_role ON users (tenant_id, role);
+CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
 
--- 3. Driver Profiles — user_id único
+-- 2. Driver Profiles — user_id único
 CREATE TABLE IF NOT EXISTS driver_profiles (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id       UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
     user_id         UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     license_number  VARCHAR(60) NOT NULL,
     approval_status VARCHAR(20) NOT NULL DEFAULT 'pending'
@@ -49,13 +34,12 @@ CREATE TABLE IF NOT EXISTS driver_profiles (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_driver_profiles_tenant_status
-    ON driver_profiles (tenant_id, approval_status, is_online);
+CREATE INDEX IF NOT EXISTS idx_driver_profiles_status
+    ON driver_profiles (approval_status, is_online);
 
--- 4. Vehicles — plate único global
+-- 3. Vehicles — plate único global
 CREATE TABLE IF NOT EXISTS vehicles (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id         UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
     driver_profile_id UUID NOT NULL REFERENCES driver_profiles(id) ON DELETE CASCADE,
     plate             VARCHAR(20) NOT NULL UNIQUE,
     brand             VARCHAR(60) NOT NULL,
@@ -69,16 +53,15 @@ CREATE TABLE IF NOT EXISTS vehicles (
     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_vehicles_tenant_driver ON vehicles (tenant_id, driver_profile_id);
+CREATE INDEX IF NOT EXISTS idx_vehicles_driver ON vehicles (driver_profile_id);
 
--- 5. Trips (Máquina de estados controlada únicamente por Node)
+-- 4. Trips (Máquina de estados controlada únicamente por Node)
 -- Transiciones válidas:
 --   requested -> accepted | cancelled
 --   accepted  -> in_progress | cancelled
 --   in_progress -> completed  (SIN cancelación en MVP)
 CREATE TABLE IF NOT EXISTS trips (
     id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id              UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
     passenger_id           UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     driver_id              UUID REFERENCES users(id) ON DELETE SET NULL,
     vehicle_id             UUID REFERENCES vehicles(id) ON DELETE SET NULL,
@@ -110,14 +93,13 @@ CREATE TABLE IF NOT EXISTS trips (
     created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_trips_tenant_status ON trips (tenant_id, status, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_trips_tenant_passenger ON trips (tenant_id, passenger_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_trips_tenant_driver ON trips (tenant_id, driver_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trips_status ON trips (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trips_passenger ON trips (passenger_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trips_driver ON trips (driver_id, created_at DESC);
 
--- 6. Ratings — trip_id único, score 1..5
+-- 5. Ratings — trip_id único, score 1..5
 CREATE TABLE IF NOT EXISTS ratings (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id    UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
     trip_id      UUID NOT NULL UNIQUE REFERENCES trips(id) ON DELETE CASCADE,
     passenger_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     driver_id    UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -125,12 +107,11 @@ CREATE TABLE IF NOT EXISTS ratings (
     comment      VARCHAR(500),
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_ratings_tenant_driver ON ratings (tenant_id, driver_id);
+CREATE INDEX IF NOT EXISTS idx_ratings_driver ON ratings (driver_id);
 
--- 7. Telemetry Points (Escritura exclusiva: Python FastAPI)
+-- 6. Telemetry Points (Escritura exclusiva: Python FastAPI)
 CREATE TABLE IF NOT EXISTS telemetry_points (
     id          BIGSERIAL PRIMARY KEY,
-    tenant_id   UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
     trip_id     UUID NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
     driver_id   UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     lat         DOUBLE PRECISION NOT NULL CHECK (lat BETWEEN 0.6 AND 12.2),
@@ -141,13 +122,12 @@ CREATE TABLE IF NOT EXISTS telemetry_points (
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_telemetry_tenant_trip_time
-    ON telemetry_points (tenant_id, trip_id, recorded_at ASC);
+CREATE INDEX IF NOT EXISTS idx_telemetry_trip_time
+    ON telemetry_points (trip_id, recorded_at ASC);
 
--- 8. Trip Events / Alertas de Telemetría (Escritura exclusiva: Python FastAPI)
+-- 7. Trip Events / Alertas de Telemetría (Escritura exclusiva: Python FastAPI)
 CREATE TABLE IF NOT EXISTS trip_events (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id   UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
     trip_id     UUID NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
     driver_id   UUID REFERENCES users(id) ON DELETE SET NULL,
     event_type  VARCHAR(40) NOT NULL
@@ -161,10 +141,10 @@ CREATE TABLE IF NOT EXISTS trip_events (
     resolved    BOOLEAN NOT NULL DEFAULT FALSE,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_trip_events_tenant_created
-    ON trip_events (tenant_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_trip_events_tenant_trip
-    ON trip_events (tenant_id, trip_id);
+CREATE INDEX IF NOT EXISTS idx_trip_events_created
+    ON trip_events (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trip_events_trip
+    ON trip_events (trip_id);
 
 -- Trigger utilitario para updated_at
 CREATE OR REPLACE FUNCTION set_updated_at_timestamp()
@@ -174,9 +154,6 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
-
-DROP TRIGGER IF EXISTS trg_tenants_updated_at ON tenants;
-CREATE TRIGGER trg_tenants_updated_at BEFORE UPDATE ON tenants FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();
 
 DROP TRIGGER IF EXISTS trg_users_updated_at ON users;
 CREATE TRIGGER trg_users_updated_at BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION set_updated_at_timestamp();

@@ -5,13 +5,10 @@
 
 BEGIN;
 
-SELECT set_config('app.tenant_id', '11111111-1111-4111-8111-111111111111', true);
-
 -- Administrador adicional
-INSERT INTO users (id, tenant_id, email, password_hash, full_name, phone, role, is_active)
+INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
 VALUES (
     'aaaa3333-3333-4333-8333-333333333333',
-    '11111111-1111-4111-8111-111111111111',
     'wladimir@tripeago.ve',
     crypt('TripeaGo2026!', gen_salt('bf', 10)),
     'Wladimir Figuera (Supervisor)',
@@ -19,14 +16,13 @@ VALUES (
     'admin',
     TRUE
 )
-ON CONFLICT (tenant_id, email) DO NOTHING;
+ON CONFLICT (email) DO NOTHING;
 
 -- Pasajeros demo adicionales
-INSERT INTO users (id, tenant_id, email, password_hash, full_name, phone, role, is_active)
+INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
 VALUES
     (
         'bbbb2222-2222-4222-8222-222222222222',
-        '11111111-1111-4111-8111-111111111111',
         'sofia@tripeago.ve',
         crypt('TripeaGo2026!', gen_salt('bf', 10)),
         'Sofía Ramírez',
@@ -36,7 +32,6 @@ VALUES
     ),
     (
         'bbbb3333-3333-4333-8333-333333333333',
-        '11111111-1111-4111-8111-111111111111',
         'diego@tripeago.ve',
         crypt('TripeaGo2026!', gen_salt('bf', 10)),
         'Diego Rivas',
@@ -44,14 +39,13 @@ VALUES
         'passenger',
         TRUE
     )
-ON CONFLICT (tenant_id, email) DO NOTHING;
+ON CONFLICT (email) DO NOTHING;
 
 -- Segundo conductor aprobado (Luis Herrera - Moto Bera SBR) + Segunda conductora pendiente (Elena Márquez)
-INSERT INTO users (id, tenant_id, email, password_hash, full_name, phone, role, is_active)
+INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
 VALUES
     (
         'cccc3333-3333-4333-8333-333333333333',
-        '11111111-1111-4111-8111-111111111111',
         'luis.herrera@tripeago.ve',
         crypt('TripeaGo2026!', gen_salt('bf', 10)),
         'Luis Herrera',
@@ -61,7 +55,6 @@ VALUES
     ),
     (
         'cccc4444-4444-4444-8444-444444444444',
-        '11111111-1111-4111-8111-111111111111',
         'elena.marquez@tripeago.ve',
         crypt('TripeaGo2026!', gen_salt('bf', 10)),
         'Elena Márquez',
@@ -69,13 +62,12 @@ VALUES
         'driver',
         TRUE
     )
-ON CONFLICT (tenant_id, email) DO NOTHING;
+ON CONFLICT (email) DO NOTHING;
 
-INSERT INTO driver_profiles (id, tenant_id, user_id, license_number, approval_status, is_online, rating_avg, rating_count, approved_by, approved_at)
+INSERT INTO driver_profiles (id, user_id, license_number, approval_status, is_online, rating_avg, rating_count, approved_by, approved_at)
 VALUES
     (
         'dddd3333-3333-4333-8333-333333333333',
-        '11111111-1111-4111-8111-111111111111',
         'cccc3333-3333-4333-8333-333333333333',
         'VE-LIC-21004773',
         'approved',
@@ -87,7 +79,6 @@ VALUES
     ),
     (
         'dddd4444-4444-4444-8444-444444444444',
-        '11111111-1111-4111-8111-111111111111',
         'cccc4444-4444-4444-8444-444444444444',
         'VE-LIC-19834120',
         'pending',
@@ -99,11 +90,10 @@ VALUES
     )
 ON CONFLICT (user_id) DO NOTHING;
 
-INSERT INTO vehicles (id, tenant_id, driver_profile_id, plate, brand, model, year, color, category, seats, is_active)
+INSERT INTO vehicles (id, driver_profile_id, plate, brand, model, year, color, category, seats, is_active)
 VALUES
     (
         'eeee3333-3333-4333-8333-333333333333',
-        '11111111-1111-4111-8111-111111111111',
         'dddd3333-3333-4333-8333-333333333333',
         'AA731K',
         'Bera',
@@ -116,7 +106,6 @@ VALUES
     ),
     (
         'eeee4444-4444-4444-8444-444444444444',
-        '11111111-1111-4111-8111-111111111111',
         'dddd4444-4444-4444-8444-444444444444',
         'AE812LM',
         'Hyundai',
@@ -131,7 +120,7 @@ ON CONFLICT (plate) DO NOTHING;
 
 -- Viajes demo completados en Alta Vista, Puerto Ordaz, Edo. Bolívar
 INSERT INTO trips (
-    id, tenant_id, passenger_id, driver_id, vehicle_id, status, vehicle_category,
+    id, passenger_id, driver_id, vehicle_id, status, vehicle_category,
     origin_address, origin_lat, origin_lng,
     destination_address, destination_lat, destination_lng,
     estimated_distance_km, estimated_duration_min, estimated_fare_usd, estimated_fare_ves, exchange_rate_bcv,
@@ -141,7 +130,6 @@ INSERT INTO trips (
 VALUES
     (
         'ffff2222-2222-4222-8222-222222222222',
-        '11111111-1111-4111-8111-111111111111',
         'bbbb1111-1111-4111-8111-111111111111',
         'cccc1111-1111-4111-8111-111111111111',
         'eeee1111-1111-4111-8111-111111111111',
@@ -158,7 +146,6 @@ VALUES
     ),
     (
         'ffff3333-3333-4333-8333-333333333333',
-        '11111111-1111-4111-8111-111111111111',
         'bbbb1111-1111-4111-8111-111111111111',
         'cccc3333-3333-4333-8333-333333333333',
         'eeee3333-3333-4333-8333-333333333333',
@@ -175,7 +162,6 @@ VALUES
     ),
     (
         'ffff4444-4444-4444-8444-444444444444',
-        '11111111-1111-4111-8111-111111111111',
         'bbbb2222-2222-4222-8222-222222222222',
         'cccc1111-1111-4111-8111-111111111111',
         'eeee1111-1111-4111-8111-111111111111',
@@ -193,11 +179,10 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 -- Calificaciones demo
-INSERT INTO ratings (id, tenant_id, trip_id, passenger_id, driver_id, score, comment)
+INSERT INTO ratings (id, trip_id, passenger_id, driver_id, score, comment)
 VALUES
     (
         '99992222-2222-4222-8222-222222222222',
-        '11111111-1111-4111-8111-111111111111',
         'ffff2222-2222-4222-8222-222222222222',
         'bbbb1111-1111-4111-8111-111111111111',
         'cccc1111-1111-4111-8111-111111111111',
@@ -206,7 +191,6 @@ VALUES
     ),
     (
         '99993333-3333-4333-8333-333333333333',
-        '11111111-1111-4111-8111-111111111111',
         'ffff3333-3333-4333-8333-333333333333',
         'bbbb1111-1111-4111-8111-111111111111',
         'cccc3333-3333-4333-8333-333333333333',
@@ -216,9 +200,8 @@ VALUES
 ON CONFLICT (trip_id) DO NOTHING;
 
 -- Puntos GPS reales en Puerto Ordaz (Av. Guayana: Orinokia Mall -> Aeropuerto)
-INSERT INTO telemetry_points (tenant_id, trip_id, driver_id, lat, lng, speed_kmh, heading, recorded_at)
+INSERT INTO telemetry_points (trip_id, driver_id, lat, lng, speed_kmh, heading, recorded_at)
 SELECT
-    '11111111-1111-4111-8111-111111111111',
     'ffff2222-2222-4222-8222-222222222222',
     'cccc1111-1111-4111-8111-111111111111',
     pts.lat, pts.lng, pts.spd, pts.hdg, NOW() - pts.ago
@@ -233,10 +216,9 @@ WHERE NOT EXISTS (
 );
 
 -- Evento de telemetría demo en Alta Vista / Paseo Caroní (para poblar Central Admin Alertas)
-INSERT INTO trip_events (id, tenant_id, trip_id, driver_id, event_type, severity, message, lat, lng, metadata)
+INSERT INTO trip_events (id, trip_id, driver_id, event_type, severity, message, lat, lng, metadata)
 VALUES (
     '88881111-1111-4111-8111-111111111111',
-    '11111111-1111-4111-8111-111111111111',
     'ffff3333-3333-4333-8333-333333333333',
     'cccc3333-3333-4333-8333-333333333333',
     'speeding',

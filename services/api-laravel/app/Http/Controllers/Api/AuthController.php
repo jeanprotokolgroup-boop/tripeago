@@ -4,19 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\JwtTokenService;
-use App\Services\TripeagoTenantDb;
 use App\Support\AuditLogger;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class AuthController extends Controller
 {
     public function __construct(
-        private readonly TripeagoTenantDb $tenantDb,
         private readonly JwtTokenService $jwt,
         private readonly AuditLogger $audit,
     ) {
@@ -47,17 +44,11 @@ class AuthController extends Controller
             return response()->json(['error' => 'license_number es obligatorio para registrar un conductor'], 422);
         }
 
-        $tenant = $this->tenantDb->resolveTenant(
-            $request->input('tenant_slug'),
-            $request->input('tenant_id')
-        );
-        $tenantId = (string) $tenant->id;
         $normalizedEmail = mb_strtolower($email);
         $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
 
         try {
-            $created = $this->tenantDb->withTenant($tenantId, function () use (
-                $tenantId,
+            $created = DB::transaction(function () use (
                 $normalizedEmail,
                 $passwordHash,
                 $fullName,
@@ -68,19 +59,19 @@ class AuthController extends Controller
                 $cleanPhone = is_string($phone) && trim($phone) !== '' ? trim($phone) : null;
 
                 $user = DB::selectOne(
-                    'INSERT INTO users (tenant_id, email, password_hash, full_name, phone, role)
-                     VALUES (?, ?, ?, ?, ?, ?)
-                     RETURNING id, tenant_id, email, full_name, phone, role, avatar_url, is_active, created_at',
-                    [$tenantId, $normalizedEmail, $passwordHash, $fullName, $cleanPhone, $role]
+                    'INSERT INTO users (email, password_hash, full_name, phone, role)
+                     VALUES (?, ?, ?, ?, ?)
+                     RETURNING id, email, full_name, phone, role, avatar_url, is_active, created_at',
+                    [$normalizedEmail, $passwordHash, $fullName, $cleanPhone, $role]
                 );
 
                 $driverProfile = null;
                 if ($role === 'driver') {
                     $driverProfile = DB::selectOne(
-                        "INSERT INTO driver_profiles (tenant_id, user_id, license_number, approval_status, is_online)
-                         VALUES (?, ?, ?, 'pending', FALSE)
+                        "INSERT INTO driver_profiles (user_id, license_number, approval_status, is_online)
+                         VALUES (?, ?, 'pending', FALSE)
                          RETURNING id, license_number, approval_status, is_online, rating_avg, rating_count",
-                        [$tenantId, $user->id, $licenseNumber]
+                        [$user->id, $licenseNumber]
                     );
                 }
 
@@ -92,14 +83,14 @@ class AuthController extends Controller
         } catch (QueryException $e) {
             if (($e->errorInfo[0] ?? null) === '23505' || str_contains($e->getMessage(), '23505')) {
                 return response()->json([
-                    'error' => 'El correo electrónico ya está registrado en esta ciudad.',
+                    'error' => 'El correo electrónico ya está registrado.',
                     'code' => 'EMAIL_EXISTS',
                 ], 409);
             }
             throw $e;
         }
 
-        $token = $this->jwt->issueUserToken($created['user'], $tenantId);
+        $token = $this->jwt->issueUserToken($created['user']);
 
         $this->audit->record($request, 'auth.register', 'user', $created['user']['id'], 'success', $created['user']['id']);
 
@@ -122,16 +113,10 @@ class AuthController extends Controller
             return response()->json(['error' => 'email y password son requeridos'], 422);
         }
 
-        $tenant = $this->tenantDb->resolveTenant(
-            $request->input('tenant_slug'),
-            $request->input('tenant_id')
-        );
-        $tenantId = (string) $tenant->id;
         $normalizedEmail = mb_strtolower($email);
-
         $maxAttempts = max(1, (int) config('services.tripeago.login_max_attempts', 8));
         $lockTtl = max(15, (int) config('services.tripeago.login_lock_ttl_seconds', 60));
-        $rateKey = 'tripeago:login_attempts:' . sha1("{$tenantId}|{$normalizedEmail}");
+        $rateKey = 'tripeago:login_attempts:' . sha1($normalizedEmail);
 
         $attempts = (int) Cache::get($rateKey, 0);
         if ($attempts >= $maxAttempts) {
@@ -141,9 +126,9 @@ class AuthController extends Controller
             ], 429);
         }
 
-        $result = $this->tenantDb->withTenant($tenantId, function () use ($normalizedEmail) {
+        $result = DB::transaction(function () use ($normalizedEmail) {
             $user = DB::selectOne(
-                'SELECT id, tenant_id, email, password_hash, full_name, phone, role, avatar_url, is_active
+                'SELECT id, email, password_hash, full_name, phone, role, avatar_url, is_active
                  FROM users
                  WHERE email = ?
                  LIMIT 1',
@@ -214,7 +199,7 @@ class AuthController extends Controller
         $safeUser = $result['user'];
         unset($safeUser['password_hash']);
 
-        $token = $this->jwt->issueUserToken($safeUser, $tenantId);
+        $token = $this->jwt->issueUserToken($safeUser);
 
         $this->audit->record($request, 'auth.login', 'user', $safeUser['id'], 'success', $safeUser['id']);
 
@@ -232,16 +217,13 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         $claims = $request->attributes->get('jwt_user');
-        $tenantId = (string) ($claims['tenant_id'] ?? '');
         $userId = (string) ($claims['sub'] ?? '');
 
-        $data = $this->tenantDb->withTenant($tenantId, function () use ($userId) {
+        $data = DB::transaction(function () use ($userId) {
             $user = DB::selectOne(
-                'SELECT u.id, u.tenant_id, u.email, u.full_name, u.phone, u.role, u.avatar_url, u.is_active, u.created_at,
-                        t.name AS tenant_name, t.slug AS tenant_slug
-                 FROM users u
-                 JOIN tenants t ON t.id = u.tenant_id
-                 WHERE u.id = ?
+                'SELECT id, email, full_name, phone, role, avatar_url, is_active, created_at
+                 FROM users
+                 WHERE id = ?
                  LIMIT 1',
                 [$userId]
             );
@@ -292,7 +274,6 @@ class AuthController extends Controller
     public function updateMe(Request $request): JsonResponse
     {
         $claims = $request->attributes->get('jwt_user');
-        $tenantId = (string) ($claims['tenant_id'] ?? '');
         $userId = (string) ($claims['sub'] ?? '');
 
         $fields = [];
@@ -362,10 +343,10 @@ class AuthController extends Controller
         $fields[] = 'updated_at = NOW()';
         $values[] = $userId;
 
-        $updated = $this->tenantDb->withTenant($tenantId, function () use ($fields, $values) {
+        $updated = DB::transaction(function () use ($fields, $values) {
             $sql = 'UPDATE users SET ' . implode(', ', $fields) . '
                     WHERE id = ?
-                    RETURNING id, tenant_id, email, full_name, phone, role, avatar_url, is_active, updated_at';
+                    RETURNING id, email, full_name, phone, role, avatar_url, is_active, updated_at';
 
             return DB::selectOne($sql, $values);
         });

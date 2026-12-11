@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { env } from '../config/env.js';
-import { withTenant } from '../db/pool.js';
+import { withTransaction } from '../db/pool.js';
 import { redisStore } from '../store/redisStore.js';
 import { pythonClient } from '../clients/pythonClient.js';
 import { isInsideVenezuela } from '../utils/geo.js';
@@ -11,9 +11,8 @@ import { bindAlertSocketIo } from './alertService.js';
 
 /**
  * TelemetryGateway — Socket.IO 4.8.x + @socket.io/redis-adapter
- * Autentica con socketToken (5 min), aisla rooms por tenant_id,
- * retransmite `trip:location` al pasajero y admin con baja latencia
- * y reenvía en paralelo cada punto GPS a Python (con cola Redis si falla).
+ * Autentica con socketToken (5 min), retransmite `trip:location` al pasajero y admin
+ * con baja latencia y reenvía en paralelo cada punto GPS a Python (con cola Redis si falla).
  */
 export function setupTelemetryGateway(httpServer) {
   const io = new Server(httpServer, {
@@ -45,13 +44,12 @@ export function setupTelemetryGateway(httpServer) {
     }
     try {
       const payload = jwt.verify(String(token), env.socketTokenSecret);
-      if (payload.purpose !== 'wss' || !payload.sub || !payload.tenant_id || !payload.role) {
+      if (payload.purpose !== 'wss' || !payload.sub || !payload.role) {
         return next(new Error('socket_token inválido'));
       }
       socket.user = {
         id: payload.sub,
         role: payload.role,
-        tenantId: payload.tenant_id,
         fullName: payload.full_name || '',
       };
       return next();
@@ -61,20 +59,20 @@ export function setupTelemetryGateway(httpServer) {
   });
 
   io.on('connection', (socket) => {
-    const { id: userId, role, tenantId } = socket.user;
+    const { id: userId, role } = socket.user;
 
-    socket.join(`tenant:${tenantId}:user:${userId}`);
+    socket.join(`user:${userId}`);
     if (role === 'admin') {
-      socket.join(`tenant:${tenantId}:admins`);
+      socket.join('admins');
     } else if (role === 'driver') {
-      socket.join(`tenant:${tenantId}:drivers`);
+      socket.join('drivers');
     }
 
-    // Unirse al room de un viaje específico (verificando pertenencia y tenant vía RLS)
+    // Unirse al room de un viaje específico verificando pertenencia
     socket.on('trip:join', async ({ trip_id } = {}, ack) => {
       try {
         if (!trip_id) throw new Error('trip_id requerido');
-        const allowed = await withTenant(tenantId, async (client) => {
+        const allowed = await withTransaction(async (client) => {
           const res = await client.query(
             `SELECT id, passenger_id, driver_id, status FROM trips WHERE id = $1`,
             [trip_id]
@@ -114,7 +112,7 @@ export function setupTelemetryGateway(httpServer) {
           return;
         }
 
-        const tripCheck = await withTenant(tenantId, async (client) => {
+        const tripCheck = await withTransaction(async (client) => {
           const res = await client.query(
             `SELECT id, status, driver_id, passenger_id FROM trips WHERE id = $1`,
             [trip_id]
@@ -141,19 +139,18 @@ export function setupTelemetryGateway(httpServer) {
         };
 
         // 1. Actualizar última posición en Redis (TTL 5 min)
-        await redisStore.setDriverLastPosition(tenantId, userId, pointPayload);
+        await redisStore.setDriverLastPosition(userId, pointPayload);
 
         // 2. Retransmitir de inmediato al room del viaje y admins (sin esperar a Python)
         io.to(`trip:${trip_id}`).emit('trip:location', pointPayload);
-        io.to(`tenant:${tenantId}:admins`).emit('trip:location', pointPayload);
+        io.to('admins').emit('trip:location', pointPayload);
 
         if (typeof ack === 'function') {
           ack({ ok: true, broadcasted: true, recorded_at: pointPayload.recorded_at });
         }
 
         // 3. Reenviar en paralelo a Python para persistencia y detección de alertas (CU-17)
-        // Si Python falla, PythonClient guarda el punto en la cola de reintento de Redis
-        void pythonClient.ingestTelemetryPoint(tenantId, pointPayload);
+        void pythonClient.ingestTelemetryPoint(pointPayload);
       } catch (err) {
         if (typeof ack === 'function') ack({ ok: false, error: err.message });
       }
@@ -186,8 +183,8 @@ export function setupTelemetryGateway(httpServer) {
           source: 'live_gps',
         };
 
-        await redisStore.setDriverLastPosition(tenantId, userId, payload);
-        io.to(`tenant:${tenantId}:admins`).emit('driver:location', payload);
+        await redisStore.setDriverLastPosition(userId, payload);
+        io.to('admins').emit('driver:location', payload);
 
         if (typeof ack === 'function') {
           ack({ ok: true, broadcasted: true, recorded_at: payload.recorded_at });
@@ -200,20 +197,20 @@ export function setupTelemetryGateway(httpServer) {
 
   bindAlertSocketIo(io);
   bindTripRealtimeEmitter({
-    emitTripRequested(tenantId, trip) {
-      io.to(`tenant:${tenantId}:drivers`).emit('trip:requested', trip);
-      io.to(`tenant:${tenantId}:admins`).emit('trip:status', trip);
+    emitTripRequested(trip) {
+      io.to('drivers').emit('trip:requested', trip);
+      io.to('admins').emit('trip:status', trip);
     },
-    emitTripStatus(tenantId, trip) {
+    emitTripStatus(trip) {
       io.to(`trip:${trip.id}`).emit('trip:status', trip);
-      io.to(`tenant:${tenantId}:user:${trip.passenger_id}`).emit('trip:status', trip);
+      io.to(`user:${trip.passenger_id}`).emit('trip:status', trip);
       if (trip.driver_id) {
-        io.to(`tenant:${tenantId}:user:${trip.driver_id}`).emit('trip:status', trip);
+        io.to(`user:${trip.driver_id}`).emit('trip:status', trip);
       }
-      io.to(`tenant:${tenantId}:admins`).emit('trip:status', trip);
+      io.to('admins').emit('trip:status', trip);
     },
-    emitDriverAvailability(tenantId, payload) {
-      io.to(`tenant:${tenantId}:admins`).emit('driver:availability', payload);
+    emitDriverAvailability(payload) {
+      io.to('admins').emit('driver:availability', payload);
     },
   });
 

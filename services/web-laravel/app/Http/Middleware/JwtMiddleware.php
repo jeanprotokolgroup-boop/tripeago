@@ -69,7 +69,7 @@ class JwtMiddleware
             return null;
         }
 
-        if (empty($claims['sub']) || empty($claims['role']) || empty($claims['tenant_id'])) {
+        if (empty($claims['sub']) || empty($claims['role'])) {
             return null;
         }
 

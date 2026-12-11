@@ -37,7 +37,6 @@ class VerifyTripeagoJwt
         }
 
         $request->attributes->set('jwt_user', $claims);
-        $request->attributes->set('tenant_id', (string) $claims['tenant_id']);
 
         return $next($request);
     }

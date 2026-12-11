@@ -1,28 +1,29 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# TripeaGo — Script Integral de Verificación (Health, CU-01..CU-18, RLS y Redis)
+# TripeaGo — Script Integral de Verificación (Health, CU-01..CU-18 y Redis)
 # Uso: bash scripts/verify-platform.sh
 # ==============================================================================
 set -euo pipefail
 
+AUTH_URL="${AUTH_URL:-http://127.0.0.1:8100}"
 NODE_URL="${NODE_URL:-http://127.0.0.1:3001}"
 PYTHON_URL="${PYTHON_URL:-http://127.0.0.1:8001}"
 LARAVEL_URL="${LARAVEL_URL:-http://127.0.0.1:8000}"
 INTERNAL_KEY="${INTERNAL_SERVICE_KEY:-tripeago_internal_x_key_change_me_2026}"
-TENANT_ID="${DEFAULT_TENANT_ID:-11111111-1111-4111-8111-111111111111}"
 
-echo "=== 1. Healthchecks de los 3 servicios ==="
+echo "=== 1. Healthchecks de los 4 servicios ==="
+curl -fsS "${AUTH_URL}/health" | jq .
 curl -fsS "${NODE_URL}/health" | jq .
 curl -fsS "${PYTHON_URL}/health" | jq .
 curl -fsS "${LARAVEL_URL}/health" | jq .
 
-echo "=== 2. CU-01: Login Pasajero, Conductor y Admin ==="
-PASS_JWT="$(curl -fsS -X POST "${NODE_URL}/api/auth/login" -H 'Content-Type: application/json' \
-  -d '{"email":"pasajero@tripeago.ve","password":"TripeaGo2026!","tenant_slug":"tripeago-ve"}' | jq -r '.token')"
-DRV_JWT="$(curl -fsS -X POST "${NODE_URL}/api/auth/login" -H 'Content-Type: application/json' \
-  -d '{"email":"conductor@tripeago.ve","password":"TripeaGo2026!","tenant_slug":"tripeago-ve"}' | jq -r '.token')"
-ADM_JWT="$(curl -fsS -X POST "${NODE_URL}/api/auth/login" -H 'Content-Type: application/json' \
-  -d '{"email":"admin@tripeago.ve","password":"TripeaGo2026!","tenant_slug":"tripeago-ve"}' | jq -r '.token')"
+echo "=== 2. CU-01: Login Pasajero, Conductor y Admin (API Laravel :8100) ==="
+PASS_JWT="$(curl -fsS -X POST "${AUTH_URL}/api/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email":"pasajero@tripeago.ve","password":"TripeaGo2026!"}' | jq -r '.token')"
+DRV_JWT="$(curl -fsS -X POST "${AUTH_URL}/api/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email":"conductor@tripeago.ve","password":"TripeaGo2026!"}' | jq -r '.token')"
+ADM_JWT="$(curl -fsS -X POST "${AUTH_URL}/api/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email":"admin@tripeago.ve","password":"TripeaGo2026!"}' | jq -r '.token')"
 echo "[OK] JWT emitidos para passenger, driver y admin."
 
 echo "=== 3. CU-04: Cotización en Venezuela + Validación 422 fuera de Venezuela ==="
@@ -50,7 +51,7 @@ CANCEL_INPROG_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${NODE_URL
 
 echo "=== 5. CU-13/17: Punto GPS con exceso de velocidad -> alerta en Python -> Node ==="
 curl -fsS -X POST "${PYTHON_URL}/telemetry/points" \
-  -H "X-Internal-Key: ${INTERNAL_KEY}" -H "X-Tenant-Id: ${TENANT_ID}" -H 'Content-Type: application/json' \
+  -H "X-Internal-Key: ${INTERNAL_KEY}" -H 'Content-Type: application/json' \
   -d "{\"trip_id\":\"${TRIP_ID}\",\"driver_id\":\"cccc1111-1111-4111-8111-111111111111\",\"lat\":10.4930,\"lng\":-66.8520,\"speed_kmh\":118.5,\"heading\":210}" | jq .
 
 curl -fsS -X POST "${NODE_URL}/api/trips/${TRIP_ID}/complete" -H "Authorization: Bearer ${DRV_JWT}" | jq '{status: .trip.status, final_fare_usd: .trip.final_fare_usd, final_fare_ves: .trip.final_fare_ves}'
@@ -61,9 +62,9 @@ echo "=== 6. CU-18: Métricas y Ranking de Conductores ==="
 curl -fsS "${PYTHON_URL}/analytics/metrics" -H "Authorization: Bearer ${ADM_JWT}" | jq '{trips, alerts}'
 curl -fsS "${PYTHON_URL}/analytics/drivers/ranking" -H "Authorization: Bearer ${ADM_JWT}" | jq '.ranking[0]'
 
-echo "=== 7. Auditoría de claves Redis (prefijo tenant:{id}: y TTL > 0) ==="
+echo "=== 7. Auditoría de claves Redis (prefijo tripeago: y TTL > 0) ==="
 if command -v redis-cli >/dev/null 2>&1; then
-  redis-cli -a "${REDIS_PASSWORD:-tripeago_redis_pass}" --no-auth-warning KEYS "tenant:*" | head -n 10
+  redis-cli -a "${REDIS_PASSWORD:-tripeago_redis_pass}" --no-auth-warning KEYS "tripeago:*" | head -n 10
 fi
 
 echo "=== VERIFICACIÓN INTEGRAL COMPLETADA CON ÉXITO ==="

@@ -6,7 +6,7 @@ const LAST_POS_TTL_SECONDS = 300;
 const RETRY_QUEUE_TTL_SECONDS = 3600;
 
 /**
- * RedisStore — Almacén temporal con TTL y prefijo estricto `tenant:{tenantId}:...`
+ * RedisStore — Almacén temporal con TTL y prefijo `tripeago:...`
  * Tolerante a caída de Redis: nunca bloquea ni pierde datos de dominio.
  */
 class RedisStore {
@@ -61,15 +61,15 @@ class RedisStore {
     return Boolean(this.ready && this.client?.isOpen);
   }
 
-  key(tenantId, suffix) {
-    return `tenant:${tenantId}:${suffix}`;
+  key(suffix) {
+    return `tripeago:${suffix}`;
   }
 
   // --- Rate Limit de Login ---
-  async getLoginAttempts(tenantId, email) {
+  async getLoginAttempts(email) {
     if (!this.isHealthy()) return 0;
     try {
-      const k = this.key(tenantId, `login:attempts:${email.toLowerCase()}`);
+      const k = this.key(`login:attempts:${email.toLowerCase()}`);
       const val = await this.client.get(k);
       return Number(val || 0);
     } catch {
@@ -77,10 +77,10 @@ class RedisStore {
     }
   }
 
-  async incrementLoginAttempts(tenantId, email) {
+  async incrementLoginAttempts(email) {
     if (!this.isHealthy()) return { count: 0, ttl: LOGIN_TTL_SECONDS };
     try {
-      const k = this.key(tenantId, `login:attempts:${email.toLowerCase()}`);
+      const k = this.key(`login:attempts:${email.toLowerCase()}`);
       const count = await this.client.incr(k);
       if (count === 1) {
         await this.client.expire(k, LOGIN_TTL_SECONDS);
@@ -92,10 +92,10 @@ class RedisStore {
     }
   }
 
-  async clearLoginAttempts(tenantId, email) {
+  async clearLoginAttempts(email) {
     if (!this.isHealthy()) return;
     try {
-      const k = this.key(tenantId, `login:attempts:${email.toLowerCase()}`);
+      const k = this.key(`login:attempts:${email.toLowerCase()}`);
       await this.client.del(k);
     } catch {
       // ignore in degraded mode
@@ -103,10 +103,10 @@ class RedisStore {
   }
 
   // --- Última posición del conductor (TTL 5 min) ---
-  async setDriverLastPosition(tenantId, driverId, payload) {
+  async setDriverLastPosition(driverId, payload) {
     if (!this.isHealthy()) return false;
     try {
-      const k = this.key(tenantId, `driver:${driverId}:last_pos`);
+      const k = this.key(`driver:${driverId}:last_pos`);
       await this.client.set(k, JSON.stringify(payload), { EX: LAST_POS_TTL_SECONDS });
       return true;
     } catch {
@@ -114,10 +114,10 @@ class RedisStore {
     }
   }
 
-  async getDriverLastPosition(tenantId, driverId) {
+  async getDriverLastPosition(driverId) {
     if (!this.isHealthy()) return null;
     try {
-      const k = this.key(tenantId, `driver:${driverId}:last_pos`);
+      const k = this.key(`driver:${driverId}:last_pos`);
       const raw = await this.client.get(k);
       return raw ? JSON.parse(raw) : null;
     } catch {
@@ -126,11 +126,11 @@ class RedisStore {
   }
 
   // --- Cola de reintento de puntos GPS si Python no responde ---
-  async enqueueTelemetryRetry(tenantId, pointPayload) {
+  async enqueueTelemetryRetry(pointPayload) {
     if (!this.isHealthy()) return false;
     try {
-      const k = this.key(tenantId, 'telemetry:retry_queue');
-      await this.client.rPush(k, JSON.stringify({ tenantId, payload: pointPayload, queuedAt: new Date().toISOString() }));
+      const k = this.key('telemetry:retry_queue');
+      await this.client.rPush(k, JSON.stringify({ payload: pointPayload, queuedAt: new Date().toISOString() }));
       await this.client.expire(k, RETRY_QUEUE_TTL_SECONDS);
       return true;
     } catch {
@@ -138,9 +138,9 @@ class RedisStore {
     }
   }
 
-  async popTelemetryRetryBatch(tenantId, maxItems = 25) {
+  async popTelemetryRetryBatch(maxItems = 25) {
     if (!this.isHealthy()) return [];
-    const k = this.key(tenantId, 'telemetry:retry_queue');
+    const k = this.key('telemetry:retry_queue');
     const items = [];
     try {
       for (let i = 0; i < maxItems; i++) {
@@ -151,21 +151,6 @@ class RedisStore {
       return items;
     } catch {
       return items;
-    }
-  }
-
-  async listRetryQueueTenants() {
-    if (!this.isHealthy()) return [];
-    try {
-      const keys = await this.client.keys('tenant:*:telemetry:retry_queue');
-      return keys
-        .map((k) => {
-          const parts = k.split(':');
-          return parts.length >= 4 ? parts[1] : null;
-        })
-        .filter(Boolean);
-    } catch {
-      return [];
     }
   }
 

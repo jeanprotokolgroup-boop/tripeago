@@ -11,7 +11,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.config import settings
-from app.db import tenant_connection
+from app.db import db_connection
 from app.schemas import FinalizeTripRequest, TelemetryPointIn
 from app.services.cache_service import cache_service
 from app.services.fare_service import fare_service
@@ -84,7 +84,6 @@ class TelemetryService:
         url = f"{base_url}/internal/alerts"
         payload = {
             "id": str(alert_row["id"]),
-            "tenant_id": str(alert_row["tenant_id"]),
             "trip_id": str(alert_row["trip_id"]),
             "driver_id": str(alert_row["driver_id"]) if alert_row.get("driver_id") else None,
             "event_type": alert_row["event_type"],
@@ -107,7 +106,6 @@ class TelemetryService:
 
     async def ingest_point(
         self,
-        tenant_id: str,
         point: TelemetryPointIn,
         node_callback_url: str | None = None,
     ) -> dict[str, Any]:
@@ -119,9 +117,9 @@ class TelemetryService:
 
         created_events: list[dict[str, Any]] = []
 
-        with tenant_connection(tenant_id) as conn:
+        with db_connection() as conn:
             with conn.cursor() as cur:
-                # 1. Validar que el viaje existe en el tenant (lectura cruzada bajo RLS)
+                # 1. Validar que el viaje existe
                 cur.execute(
                     """
                     SELECT id, status, origin_lat, origin_lng, destination_lat, destination_lng
@@ -132,7 +130,7 @@ class TelemetryService:
                 )
                 trip = cur.fetchone()
                 if not trip:
-                    raise HTTPException(status_code=404, detail="Viaje no encontrado en este tenant")
+                    raise HTTPException(status_code=404, detail="Viaje no encontrado")
 
                 # 2. Consultar último punto registrado para evaluar pérdida de señal
                 cur.execute(
@@ -151,12 +149,11 @@ class TelemetryService:
                 cur.execute(
                     """
                     INSERT INTO telemetry_points
-                        (tenant_id, trip_id, driver_id, lat, lng, speed_kmh, heading, accuracy_m, recorded_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        (trip_id, driver_id, lat, lng, speed_kmh, heading, accuracy_m, recorded_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     RETURNING id, recorded_at
                     """,
                     (
-                        tenant_id,
                         point.trip_id,
                         point.driver_id,
                         point.lat,
@@ -169,9 +166,8 @@ class TelemetryService:
                 )
                 inserted_point = cur.fetchone()
 
-                # 4. Evaluar reglas de alerta (velocidad, señal, desvío de ruta sobre calles reales si hay caché)
+                # 4. Evaluar reglas de alerta
                 cached_route = cache_service.get_route(
-                    tenant_id,
                     float(trip["origin_lat"]),
                     float(trip["origin_lng"]),
                     float(trip["destination_lat"]),
@@ -197,12 +193,11 @@ class TelemetryService:
                     cur.execute(
                         """
                         INSERT INTO trip_events
-                            (tenant_id, trip_id, driver_id, event_type, severity, message, lat, lng, metadata)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
-                        RETURNING id, tenant_id, trip_id, driver_id, event_type, severity, message, lat, lng, metadata, created_at
+                            (trip_id, driver_id, event_type, severity, message, lat, lng, metadata)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+                        RETURNING id, trip_id, driver_id, event_type, severity, message, lat, lng, metadata, created_at
                         """,
                         (
-                            tenant_id,
                             point.trip_id,
                             point.driver_id,
                             alert["event_type"],
@@ -235,9 +230,9 @@ class TelemetryService:
             ],
         }
 
-    async def finalize_trip(self, tenant_id: str, req: FinalizeTripRequest) -> dict[str, Any]:
+    async def finalize_trip(self, req: FinalizeTripRequest) -> dict[str, Any]:
         """CU-12: Calcula distancia real recorrida (desde telemetry_points) y tarifa final USD + Bs."""
-        with tenant_connection(tenant_id) as conn:
+        with db_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -268,7 +263,7 @@ class TelemetryService:
         if req.exchange_rate_bcv and req.exchange_rate_bcv > 0:
             bcv_rate = float(req.exchange_rate_bcv)
         else:
-            bcv_data, _ = await fare_service.get_bcv_rate(tenant_id)
+            bcv_data, _ = await fare_service.get_bcv_rate()
             bcv_rate = float(bcv_data["rate"])
 
         final_usd = fare_service.calculate_usd(actual_km, req.vehicle_category)

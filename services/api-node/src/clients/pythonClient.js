@@ -40,13 +40,12 @@ export const pythonClient = {
    * Solicita cotización oficial a Python (usualmente resuelta desde caché Redis).
    * Si Python no responde, aplica cálculo de contingencia Haversine para no detener CU-03.
    */
-  async quoteFare(tenantId, payload, bearerToken) {
+  async quoteFare(payload, bearerToken) {
     try {
       return await fetchJson(`${env.pythonApiUrl}/fares/quote`, {
         method: 'POST',
         headers: {
           ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
-          'X-Tenant-Id': tenantId,
         },
         body: JSON.stringify(payload),
       });
@@ -75,18 +74,17 @@ export const pythonClient = {
 
   /**
    * Envía un punto GPS a Python para persistencia y detección de eventos.
-   * Si Python falla, encola el punto en Redis (`tenant:{tenantId}:telemetry:retry_queue`)
+   * Si Python falla, encola el punto en Redis (`tripeago:telemetry:retry_queue`)
    * sin interrumpir el seguimiento en vivo por WSS.
    */
-  async ingestTelemetryPoint(tenantId, pointPayload) {
+  async ingestTelemetryPoint(pointPayload) {
     try {
       return await fetchJson(`${env.pythonApiUrl}/telemetry/points`, {
         method: 'POST',
         headers: {
-          'X-Tenant-Id': tenantId,
           ...(env.selfPublicUrl ? { 'X-Callback-Base-Url': env.selfPublicUrl } : {}),
         },
-        body: JSON.stringify({ ...pointPayload, tenant_id: tenantId }),
+        body: JSON.stringify(pointPayload),
       });
     } catch (err) {
       if (err.status === 422) {
@@ -94,7 +92,7 @@ export const pythonClient = {
         return null;
       }
       console.warn('[PythonClient] Python no responde; encolando punto GPS en Redis:', err.message);
-      await redisStore.enqueueTelemetryRetry(tenantId, pointPayload);
+      await redisStore.enqueueTelemetryRetry(pointPayload);
       return { queued: true };
     }
   },
@@ -103,12 +101,11 @@ export const pythonClient = {
    * Al completar un viaje (CU-12), llama a Python para calcular distancia real
    * recorrida (de telemetry_points) y tarifa final (USD + Bs).
    */
-  async finalizeTripTelemetry(tenantId, tripPayload) {
+  async finalizeTripTelemetry(tripPayload) {
     try {
       return await fetchJson(`${env.pythonApiUrl}/internal/telemetry/finalize`, {
         method: 'POST',
-        headers: { 'X-Tenant-Id': tenantId },
-        body: JSON.stringify({ ...tripPayload, tenant_id: tenantId }),
+        body: JSON.stringify(tripPayload),
       });
     } catch (err) {
       console.warn('[PythonClient] Fallback al finalizar viaje (Python no disponible):', err.message);
@@ -132,22 +129,18 @@ export const pythonClient = {
   startRetryWorker(intervalMs = 10000) {
     return setInterval(async () => {
       if (!redisStore.isHealthy()) return;
-      const tenantIds = await redisStore.listRetryQueueTenants();
-      for (const tenantId of tenantIds) {
-        const batch = await redisStore.popTelemetryRetryBatch(tenantId, 20);
-        if (batch.length === 0) continue;
-        for (const item of batch) {
-          try {
-            await fetchJson(`${env.pythonApiUrl}/telemetry/points`, {
-              method: 'POST',
-              headers: { 'X-Tenant-Id': tenantId },
-              body: JSON.stringify({ ...item.payload, tenant_id: tenantId }),
-            });
-          } catch (err) {
-            if (err.status !== 422) {
-              await redisStore.enqueueTelemetryRetry(tenantId, item.payload);
-              break; // Python sigue caído, reintentar en el próximo ciclo
-            }
+      const batch = await redisStore.popTelemetryRetryBatch(20);
+      if (batch.length === 0) return;
+      for (const item of batch) {
+        try {
+          await fetchJson(`${env.pythonApiUrl}/telemetry/points`, {
+            method: 'POST',
+            body: JSON.stringify(item.payload),
+          });
+        } catch (err) {
+          if (err.status !== 422) {
+            await redisStore.enqueueTelemetryRetry(item.payload);
+            break; // Python sigue caído, reintentar en el próximo ciclo
           }
         }
       }

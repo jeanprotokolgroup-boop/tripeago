@@ -4,7 +4,7 @@ namespace App\Services;
 
 class JwtTokenService
 {
-    public function issueUserToken(array|object $user, string $tenantId): string
+    public function issueUserToken(array|object $user): string
     {
         $u = (array) $user;
         $now = time();
@@ -14,7 +14,6 @@ class JwtTokenService
         $payload = [
             'sub' => (string) ($u['id'] ?? ''),
             'role' => (string) ($u['role'] ?? 'passenger'),
-            'tenant_id' => $tenantId,
             'email' => (string) ($u['email'] ?? ''),
             'full_name' => (string) ($u['full_name'] ?? ''),
             'iat' => $now,
@@ -33,7 +32,7 @@ class JwtTokenService
             return null;
         }
 
-        if (empty($payload['sub']) || empty($payload['role']) || empty($payload['tenant_id'])) {
+        if (empty($payload['sub']) || empty($payload['role'])) {
             return null;
         }
 
@@ -49,7 +48,6 @@ class JwtTokenService
         $payload = [
             'sub' => (string) ($claims['sub'] ?? ''),
             'role' => (string) ($claims['role'] ?? 'passenger'),
-            'tenant_id' => (string) ($claims['tenant_id'] ?? ''),
             'email' => (string) ($claims['email'] ?? ''),
             'full_name' => (string) ($claims['full_name'] ?? ''),
             'purpose' => 'wss',

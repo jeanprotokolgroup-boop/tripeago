@@ -14,16 +14,14 @@ async def ingest_telemetry_point(
     x_callback_base_url: str | None = Header(default=None, alias="X-Callback-Base-Url"),
 ):
     """CU-13/17: Recibe punto GPS, persiste en telemetry_points, evalúa alertas y notifica a Node."""
-    tenant_id = point.tenant_id if auth.is_internal and point.tenant_id else auth.tenant_id
     callback_url = x_callback_base_url if auth.is_internal else None
-    return await telemetry_service.ingest_point(tenant_id, point, node_callback_url=callback_url)
+    return await telemetry_service.ingest_point(point, node_callback_url=callback_url)
 
 
 @router.post("/internal/telemetry/finalize")
 async def finalize_trip_telemetry(
     req: FinalizeTripRequest,
-    auth: AuthContext = Depends(require_internal_key),
+    _auth: AuthContext = Depends(require_internal_key),
 ):
     """CU-12 (interno): Calcula distancia real recorrida y tarifa final USD/Bs al completar viaje."""
-    tenant_id = req.tenant_id or auth.tenant_id
-    return await telemetry_service.finalize_trip(tenant_id, req)
+    return await telemetry_service.finalize_trip(req)

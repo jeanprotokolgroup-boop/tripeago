@@ -60,7 +60,7 @@ router.patch('/driver/availability', verifyJwt, requireRole('driver'), async (re
 // CU-16: Viajes activos para monitoreo Admin
 router.get('/admin/trips/active', verifyJwt, requireRole('admin'), async (req, res, next) => {
   try {
-    const trips = await tripService.listActiveTripsForAdmin(req.user.tenantId);
+    const trips = await tripService.listActiveTripsForAdmin();
     res.json({ trips });
   } catch (err) {
     next(err);

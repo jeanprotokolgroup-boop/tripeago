@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
-import { resolveTenant, withTenant } from '../../db/pool.js';
+import { withTransaction } from '../../db/pool.js';
 import { redisStore } from '../../store/redisStore.js';
 
 const BASE_ZONE_ANCHORS = [
@@ -53,7 +53,6 @@ export const authService = {
       {
         sub: user.id,
         role: user.role,
-        tenant_id: user.tenant_id,
         email: user.email,
         full_name: user.full_name,
       },
@@ -67,7 +66,6 @@ export const authService = {
       {
         sub: user.id,
         role: user.role,
-        tenant_id: user.tenantId,
         full_name: user.fullName,
         purpose: 'wss',
       },
@@ -83,7 +81,7 @@ export const authService = {
   /**
    * CU-01: Registro de usuario (passenger o driver; driver inicia en pending)
    */
-  async register({ tenant_slug, tenant_id, email, password, full_name, phone, role = 'passenger', license_number }) {
+  async register({ email, password, full_name, phone, role = 'passenger', license_number }) {
     if (!email || !password || !full_name) {
       const err = new Error('email, password y full_name son obligatorios');
       err.status = 422;
@@ -105,26 +103,25 @@ export const authService = {
       throw err;
     }
 
-    const resolvedTenantId = await resolveTenant(tenant_id || tenant_slug);
     const normalizedEmail = email.trim().toLowerCase();
     const passwordHash = await bcrypt.hash(password, 10);
 
-    const created = await withTenant(resolvedTenantId, async (client) => {
+    const created = await withTransaction(async (client) => {
       const userRes = await client.query(
-        `INSERT INTO users (tenant_id, email, password_hash, full_name, phone, role)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, tenant_id, email, full_name, phone, role, avatar_url, is_active, created_at`,
-        [resolvedTenantId, normalizedEmail, passwordHash, full_name.trim(), phone || null, role]
+        `INSERT INTO users (email, password_hash, full_name, phone, role)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, email, full_name, phone, role, avatar_url, is_active, created_at`,
+        [normalizedEmail, passwordHash, full_name.trim(), phone || null, role]
       );
       const user = userRes.rows[0];
 
       let driverProfile = null;
       if (role === 'driver') {
         const dpRes = await client.query(
-          `INSERT INTO driver_profiles (tenant_id, user_id, license_number, approval_status, is_online)
-           VALUES ($1, $2, $3, 'pending', FALSE)
+          `INSERT INTO driver_profiles (user_id, license_number, approval_status, is_online)
+           VALUES ($1, $2, 'pending', FALSE)
            RETURNING id, license_number, approval_status, is_online, rating_avg, rating_count`,
-          [resolvedTenantId, user.id, license_number.trim()]
+          [user.id, license_number.trim()]
         );
         driverProfile = dpRes.rows[0];
       }
@@ -143,17 +140,16 @@ export const authService = {
   /**
    * CU-01: Inicio de sesión con rate limit en Redis (TTL) + bcrypt + JWT
    */
-  async login({ tenant_slug, tenant_id, email, password }) {
+  async login({ email, password }) {
     if (!email || !password) {
       const err = new Error('email y password son requeridos');
       err.status = 422;
       throw err;
     }
 
-    const resolvedTenantId = await resolveTenant(tenant_id || tenant_slug);
     const normalizedEmail = email.trim().toLowerCase();
 
-    const attempts = await redisStore.getLoginAttempts(resolvedTenantId, normalizedEmail);
+    const attempts = await redisStore.getLoginAttempts(normalizedEmail);
     if (attempts >= env.loginMaxAttempts) {
       const err = new Error('Demasiados intentos fallidos de inicio de sesión. Intenta más tarde.');
       err.status = 429;
@@ -161,9 +157,9 @@ export const authService = {
       throw err;
     }
 
-    const result = await withTenant(resolvedTenantId, async (client) => {
+    const result = await withTransaction(async (client) => {
       const userRes = await client.query(
-        `SELECT id, tenant_id, email, password_hash, full_name, phone, role, avatar_url, is_active
+        `SELECT id, email, password_hash, full_name, phone, role, avatar_url, is_active
          FROM users
          WHERE email = $1
          LIMIT 1`,
@@ -196,7 +192,7 @@ export const authService = {
 
     const passwordValid = result ? await bcrypt.compare(password, result.user.password_hash) : false;
     if (!result || !passwordValid) {
-      const rate = await redisStore.incrementLoginAttempts(resolvedTenantId, normalizedEmail);
+      const rate = await redisStore.incrementLoginAttempts(normalizedEmail);
       const err = new Error('Credenciales inválidas');
       err.status = 401;
       err.code = 'INVALID_CREDENTIALS';
@@ -214,7 +210,7 @@ export const authService = {
       throw err;
     }
 
-    await redisStore.clearLoginAttempts(resolvedTenantId, normalizedEmail);
+    await redisStore.clearLoginAttempts(normalizedEmail);
 
     const { password_hash: _ph, ...safeUser } = result.user;
     const token = this.issueJwt(safeUser);
@@ -230,14 +226,12 @@ export const authService = {
   /**
    * CU-02: Consultar perfil actual
    */
-  async getProfile(tenantId, userId) {
-    return withTenant(tenantId, async (client) => {
+  async getProfile(userId) {
+    return withTransaction(async (client) => {
       const userRes = await client.query(
-        `SELECT u.id, u.tenant_id, u.email, u.full_name, u.phone, u.role, u.avatar_url, u.is_active, u.created_at,
-                t.name AS tenant_name, t.slug AS tenant_slug
-         FROM users u
-         JOIN tenants t ON t.id = u.tenant_id
-         WHERE u.id = $1`,
+        `SELECT id, email, full_name, phone, role, avatar_url, is_active, created_at
+         FROM users
+         WHERE id = $1`,
         [userId]
       );
       if (userRes.rows.length === 0) {
@@ -271,8 +265,8 @@ export const authService = {
   /**
    * CU-02: Actualizar perfil de usuario (incluye foto de perfil o avatar generado)
    */
-  async updateProfile(tenantId, userId, { full_name, phone, password, avatar_url }) {
-    return withTenant(tenantId, async (client) => {
+  async updateProfile(userId, { full_name, phone, password, avatar_url }) {
+    return withTransaction(async (client) => {
       const fields = [];
       const values = [];
       let idx = 1;
@@ -305,7 +299,7 @@ export const authService = {
       const res = await client.query(
         `UPDATE users SET ${fields.join(', ')}
          WHERE id = $${idx}
-         RETURNING id, tenant_id, email, full_name, phone, role, avatar_url, is_active, updated_at`,
+         RETURNING id, email, full_name, phone, role, avatar_url, is_active, updated_at`,
         values
       );
       return res.rows[0];
@@ -315,7 +309,7 @@ export const authService = {
   /**
    * CU-09: Registrar o actualizar vehículo del conductor (placa única)
    */
-  async upsertDriverVehicle(tenantId, userId, { plate, brand, model, year, color, category = 'standard', seats = 4 }) {
+  async upsertDriverVehicle(userId, { plate, brand, model, year, color, category = 'standard', seats = 4 }) {
     if (!plate || !brand || !model || !year || !color) {
       const err = new Error('plate, brand, model, year y color son obligatorios');
       err.status = 422;
@@ -323,7 +317,7 @@ export const authService = {
     }
     const normalizedPlate = plate.trim().toUpperCase();
 
-    return withTenant(tenantId, async (client) => {
+    return withTransaction(async (client) => {
       const dpRes = await client.query(
         `SELECT id FROM driver_profiles WHERE user_id = $1`,
         [userId]
@@ -352,20 +346,20 @@ export const authService = {
       }
 
       const ins = await client.query(
-        `INSERT INTO vehicles (tenant_id, driver_profile_id, plate, brand, model, year, color, category, seats)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `INSERT INTO vehicles (driver_profile_id, plate, brand, model, year, color, category, seats)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING *`,
-        [tenantId, driverProfileId, normalizedPlate, brand.trim(), model.trim(), Number(year), color.trim(), category, Number(seats)]
+        [driverProfileId, normalizedPlate, brand.trim(), model.trim(), Number(year), color.trim(), category, Number(seats)]
       );
       return ins.rows[0];
     });
   },
 
   /**
-   * CU-14: Listar usuarios del tenant (Admin)
+   * CU-14: Listar usuarios (Admin)
    */
-  async listUsers(tenantId, { role } = {}) {
-    return withTenant(tenantId, async (client) => {
+  async listUsers({ role } = {}) {
+    return withTransaction(async (client) => {
       const params = [];
       let where = '';
       if (role) {
@@ -389,7 +383,6 @@ export const authService = {
    * CU-14 / CU-15: Crear nuevo usuario (administrador, conductor con licencia/vehículo o pasajero) desde Admin
    */
   async createUserByAdmin(
-    tenantId,
     {
       email,
       password,
@@ -429,13 +422,12 @@ export const authService = {
     const normalizedEmail = email.trim().toLowerCase();
     const passwordHash = await bcrypt.hash(password, 10);
 
-    return withTenant(tenantId, async (client) => {
+    return withTransaction(async (client) => {
       const userRes = await client.query(
-        `INSERT INTO users (tenant_id, email, password_hash, full_name, phone, role, avatar_url, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
-         RETURNING id, tenant_id, email, full_name, phone, role, avatar_url, is_active, created_at`,
+        `INSERT INTO users (email, password_hash, full_name, phone, role, avatar_url, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+         RETURNING id, email, full_name, phone, role, avatar_url, is_active, created_at`,
         [
-          tenantId,
           normalizedEmail,
           passwordHash,
           full_name.trim(),
@@ -448,10 +440,10 @@ export const authService = {
 
       if (role === 'driver') {
         const dpRes = await client.query(
-          `INSERT INTO driver_profiles (tenant_id, user_id, license_number, approval_status, is_online)
-           VALUES ($1, $2, $3, $4, FALSE)
+          `INSERT INTO driver_profiles (user_id, license_number, approval_status, is_online)
+           VALUES ($1, $2, $3, FALSE)
            RETURNING id`,
-          [tenantId, user.id, (license_number || `VE-LIC-${Date.now().toString().slice(-6)}`).trim(), safeApproval]
+          [user.id, (license_number || `VE-LIC-${Date.now().toString().slice(-6)}`).trim(), safeApproval]
         );
         const driverProfileId = dpRes.rows[0].id;
 
@@ -461,10 +453,9 @@ export const authService = {
           const safeYear = Number(year) >= 1980 && Number(year) <= 2035 ? Number(year) : 2022;
           const safeSeats = Number(seats) >= 1 && Number(seats) <= 12 ? Number(seats) : (safeCategory === 'moto' ? 1 : 4);
           await client.query(
-            `INSERT INTO vehicles (tenant_id, driver_profile_id, plate, brand, model, year, color, category, seats)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            `INSERT INTO vehicles (driver_profile_id, plate, brand, model, year, color, category, seats)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
             [
-              tenantId,
               driverProfileId,
               cleanPlate,
               (brand || 'Toyota').trim(),
@@ -485,8 +476,8 @@ export const authService = {
   /**
    * CU-14: Activar o desactivar un usuario (Admin)
    */
-  async setUserStatus(tenantId, targetUserId, isActive) {
-    return withTenant(tenantId, async (client) => {
+  async setUserStatus(targetUserId, isActive) {
+    return withTransaction(async (client) => {
       const res = await client.query(
         `UPDATE users SET is_active = $1 WHERE id = $2
          RETURNING id, email, full_name, role, is_active, updated_at`,
@@ -504,8 +495,8 @@ export const authService = {
   /**
    * CU-15: Listar conductores con su perfil, vehículo y última ubicación (Admin)
    */
-  async listDrivers(tenantId, { status } = {}) {
-    const rows = await withTenant(tenantId, async (client) => {
+  async listDrivers({ status } = {}) {
+    const rows = await withTransaction(async (client) => {
       const params = [];
       let where = '';
       if (status) {
@@ -547,7 +538,7 @@ export const authService = {
 
     return Promise.all(
       rows.map(async (d) => {
-        const livePos = await redisStore.getDriverLastPosition(tenantId, d.user_id);
+        const livePos = await redisStore.getDriverLastPosition(d.user_id);
         let lastPosition = null;
 
         if (livePos && livePos.lat != null && livePos.lng != null) {
@@ -613,13 +604,13 @@ export const authService = {
   /**
    * CU-15: Aprobar o rechazar conductor (Admin)
    */
-  async setDriverApproval(tenantId, adminUserId, driverUserId, approvalStatus) {
+  async setDriverApproval(adminUserId, driverUserId, approvalStatus) {
     if (!['approved', 'rejected', 'pending'].includes(approvalStatus)) {
       const err = new Error('approval_status debe ser approved, rejected o pending');
       err.status = 422;
       throw err;
     }
-    return withTenant(tenantId, async (client) => {
+    return withTransaction(async (client) => {
       const res = await client.query(
         `UPDATE driver_profiles
          SET approval_status = $1::varchar,

@@ -18,7 +18,6 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     port: int = 8001
-    default_tenant_id: str = "11111111-1111-4111-8111-111111111111"
 
     database_url: str = "postgresql://tripeago_python:tripeago_python_pass@localhost:5432/tripeago"
     redis_url: str = "redis://:tripeago_redis_pass@localhost:6379/0"

@@ -72,7 +72,6 @@ NODE_PUBLIC_WS_URL=${NODE_PUBLIC_WS_URL}
 JWT_SECRET=${JWT_SECRET}
 INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY}
 SERVICE_HTTP_TIMEOUT=2
-DEFAULT_TENANT_SLUG=${DEFAULT_TENANT_SLUG}
 EOF
 
 (cd services/web-laravel && composer install --no-interaction --prefer-dist && npm install && npm run build)

@@ -37,7 +37,7 @@
             </div>
             <div class="flex items-baseline justify-between">
                 <span class="font-display text-4xl font-extrabold text-azul-caribe tabular-nums">{{ $passengers->count() }}</span>
-                <span class="text-xs font-semibold text-success">Tenant activo</span>
+                <span class="text-xs font-semibold text-success">Plataforma activa</span>
             </div>
         </article>
 

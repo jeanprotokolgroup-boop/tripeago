@@ -30,7 +30,4 @@ return [
         'jwt_secret' => env('JWT_SECRET', 'tripeago_super_secret_jwt_key_change_me_2026_min_32_chars'),
         'internal_key' => env('INTERNAL_SERVICE_KEY', 'tripeago_internal_x_key_change_me_2026'),
     ],
-    'tenant' => [
-        'default_slug' => env('DEFAULT_TENANT_SLUG', 'tripeago-ve'),
-    ],
 ];

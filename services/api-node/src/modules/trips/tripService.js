@@ -1,4 +1,4 @@
-import { withTenant } from '../../db/pool.js';
+import { withTransaction } from '../../db/pool.js';
 import { pythonClient } from '../../clients/pythonClient.js';
 import { redisStore } from '../../store/redisStore.js';
 import { assertVenezuelaCoordinates } from '../../utils/geo.js';
@@ -59,7 +59,6 @@ export const tripService = {
     assertVenezuelaCoordinates(destination_lat, destination_lng, 'coordenadas de destino');
 
     const quote = await pythonClient.quoteFare(
-      user.tenantId,
       {
         origin_lat: Number(origin_lat),
         origin_lng: Number(origin_lng),
@@ -72,7 +71,7 @@ export const tripService = {
       bearerToken
     );
 
-    const trip = await withTenant(user.tenantId, async (client) => {
+    const trip = await withTransaction(async (client) => {
       const activeRes = await client.query(
         `SELECT id, status FROM trips
          WHERE passenger_id = $1 AND status IN ('requested', 'accepted', 'in_progress')
@@ -89,16 +88,15 @@ export const tripService = {
 
       const ins = await client.query(
         `INSERT INTO trips (
-            tenant_id, passenger_id, status, vehicle_category,
+            passenger_id, status, vehicle_category,
             origin_address, origin_lat, origin_lng,
             destination_address, destination_lat, destination_lng,
             estimated_distance_km, estimated_duration_min,
             estimated_fare_usd, estimated_fare_ves, exchange_rate_bcv
          )
-         VALUES ($1, $2, 'requested', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         VALUES ($1, 'requested', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          RETURNING *`,
         [
-          user.tenantId,
           user.id,
           vehicle_category,
           origin_address.trim(),
@@ -118,7 +116,7 @@ export const tripService = {
     });
 
     if (realtimeEmitter) {
-      realtimeEmitter.emitTripRequested(user.tenantId, trip);
+      realtimeEmitter.emitTripRequested(trip);
     }
 
     return { trip, quote };
@@ -128,7 +126,7 @@ export const tripService = {
    * CU-10: Activar / desactivar disponibilidad del conductor ("En el ruedo")
    */
   async setDriverAvailability(user, isOnline) {
-    const updated = await withTenant(user.tenantId, async (client) => {
+    const updated = await withTransaction(async (client) => {
       const dpRes = await client.query(
         `SELECT dp.id, dp.approval_status,
                 (SELECT id FROM vehicles v WHERE v.driver_profile_id = dp.id AND v.is_active = TRUE LIMIT 1) AS vehicle_id
@@ -162,7 +160,7 @@ export const tripService = {
       return upd.rows[0];
     });
 
-    realtimeEmitter?.emitDriverAvailability?.(user.tenantId, {
+    realtimeEmitter?.emitDriverAvailability?.({
       driver_id: user.id,
       is_online: Boolean(isOnline),
     });
@@ -173,8 +171,8 @@ export const tripService = {
   /**
    * CU-11: Listar solicitudes pendientes (requested) para conductores aprobados y en línea
    */
-  async listAvailableTrips(user) {
-    return withTenant(user.tenantId, async (client) => {
+  async listAvailableTrips() {
+    return withTransaction(async (client) => {
       const res = await client.query(
         `SELECT t.*, p.full_name AS passenger_name, p.phone AS passenger_phone
          FROM trips t
@@ -191,7 +189,7 @@ export const tripService = {
    * CU-11: Aceptar solicitud (requested -> accepted)
    */
   async acceptTrip(user, tripId) {
-    const trip = await withTenant(user.tenantId, async (client) => {
+    const trip = await withTransaction(async (client) => {
       const dpRes = await client.query(
         `SELECT dp.id, dp.approval_status, dp.is_online, v.id AS vehicle_id
          FROM driver_profiles dp
@@ -246,7 +244,7 @@ export const tripService = {
     });
 
     if (realtimeEmitter) {
-      realtimeEmitter.emitTripStatus(user.tenantId, trip);
+      realtimeEmitter.emitTripStatus(trip);
     }
     return trip;
   },
@@ -255,7 +253,7 @@ export const tripService = {
    * CU-11: Rechazar solicitud (mantiene estado requested para otros conductores)
    */
   async rejectTrip(user, tripId) {
-    return withTenant(user.tenantId, async (client) => {
+    return withTransaction(async (client) => {
       const tripRes = await client.query(`SELECT id, status FROM trips WHERE id = $1`, [tripId]);
       if (tripRes.rows.length === 0) {
         const err = new Error('Viaje no encontrado');
@@ -275,7 +273,7 @@ export const tripService = {
    * CU-12: Iniciar viaje (accepted -> in_progress)
    */
   async startTrip(user, tripId) {
-    const trip = await withTenant(user.tenantId, async (client) => {
+    const trip = await withTransaction(async (client) => {
       const tripRes = await client.query(`SELECT * FROM trips WHERE id = $1 FOR UPDATE`, [tripId]);
       if (tripRes.rows.length === 0) {
         const err = new Error('Viaje no encontrado');
@@ -298,7 +296,7 @@ export const tripService = {
     });
 
     if (realtimeEmitter) {
-      realtimeEmitter.emitTripStatus(user.tenantId, trip);
+      realtimeEmitter.emitTripStatus(trip);
     }
     return trip;
   },
@@ -308,7 +306,7 @@ export const tripService = {
    * Llama a Python para calcular distancia real recorrida y tarifa final (USD + Bs).
    */
   async completeTrip(user, tripId) {
-    const existing = await withTenant(user.tenantId, async (client) => {
+    const existing = await withTransaction(async (client) => {
       const tripRes = await client.query(`SELECT * FROM trips WHERE id = $1`, [tripId]);
       if (tripRes.rows.length === 0) {
         const err = new Error('Viaje no encontrado');
@@ -325,7 +323,7 @@ export const tripService = {
       return row;
     });
 
-    const summary = await pythonClient.finalizeTripTelemetry(user.tenantId, {
+    const summary = await pythonClient.finalizeTripTelemetry({
       trip_id: existing.id,
       vehicle_category: existing.vehicle_category,
       estimated_distance_km: Number(existing.estimated_distance_km),
@@ -333,7 +331,7 @@ export const tripService = {
       exchange_rate_bcv: Number(existing.exchange_rate_bcv),
     });
 
-    const trip = await withTenant(user.tenantId, async (client) => {
+    const trip = await withTransaction(async (client) => {
       const upd = await client.query(
         `UPDATE trips
          SET status = 'completed',
@@ -356,7 +354,7 @@ export const tripService = {
     });
 
     if (realtimeEmitter) {
-      realtimeEmitter.emitTripStatus(user.tenantId, trip);
+      realtimeEmitter.emitTripStatus(trip);
     }
     return { trip, summary };
   },
@@ -365,7 +363,7 @@ export const tripService = {
    * CU-06: Cancelar viaje (solo requested o accepted; prohibido en in_progress)
    */
   async cancelTrip(user, tripId, reason = '') {
-    const trip = await withTenant(user.tenantId, async (client) => {
+    const trip = await withTransaction(async (client) => {
       const tripRes = await client.query(`SELECT * FROM trips WHERE id = $1 FOR UPDATE`, [tripId]);
       if (tripRes.rows.length === 0) {
         const err = new Error('Viaje no encontrado');
@@ -395,7 +393,7 @@ export const tripService = {
     });
 
     if (realtimeEmitter) {
-      realtimeEmitter.emitTripStatus(user.tenantId, trip);
+      realtimeEmitter.emitTripStatus(trip);
     }
     return trip;
   },
@@ -411,7 +409,7 @@ export const tripService = {
       throw err;
     }
 
-    return withTenant(user.tenantId, async (client) => {
+    return withTransaction(async (client) => {
       const tripRes = await client.query(`SELECT * FROM trips WHERE id = $1`, [tripId]);
       if (tripRes.rows.length === 0) {
         const err = new Error('Viaje no encontrado');
@@ -431,10 +429,10 @@ export const tripService = {
       }
 
       const ratingRes = await client.query(
-        `INSERT INTO ratings (tenant_id, trip_id, passenger_id, driver_id, score, comment)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO ratings (trip_id, passenger_id, driver_id, score, comment)
+         VALUES ($1, $2, $3, $4, $5)
          RETURNING *`,
-        [user.tenantId, tripId, user.id, trip.driver_id, numericScore, comment ? comment.trim().slice(0, 500) : null]
+        [tripId, user.id, trip.driver_id, numericScore, comment ? comment.trim().slice(0, 500) : null]
       );
 
       await client.query(
@@ -459,7 +457,7 @@ export const tripService = {
    */
   async getTripHistory(user, { status, limit = 50 } = {}) {
     const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
-    return withTenant(user.tenantId, async (client) => {
+    return withTransaction(async (client) => {
       const params = [];
       const conditions = [];
 
@@ -503,7 +501,7 @@ export const tripService = {
    * Obtener detalle de un viaje + última posición en Redis
    */
   async getTripById(user, tripId) {
-    const trip = await withTenant(user.tenantId, async (client) => {
+    const trip = await withTransaction(async (client) => {
       const res = await client.query(
         `SELECT t.*,
                 p.full_name AS passenger_name, p.phone AS passenger_phone,
@@ -540,9 +538,8 @@ export const tripService = {
     });
 
     const lastPosition = trip.driver_id
-      ? await redisStore.getDriverLastPosition(user.tenantId, trip.driver_id)
+      ? await redisStore.getDriverLastPosition(trip.driver_id)
       : null;
-
     return { trip, last_position: lastPosition };
   },
 
@@ -550,7 +547,7 @@ export const tripService = {
    * Viaje activo actual del pasajero o conductor
    */
   async getCurrentActiveTrip(user) {
-    const trip = await withTenant(user.tenantId, async (client) => {
+    const trip = await withTransaction(async (client) => {
       const col = user.role === 'driver' ? 't.driver_id' : 't.passenger_id';
       const res = await client.query(
         `SELECT t.*,
@@ -573,16 +570,16 @@ export const tripService = {
 
     if (!trip) return { trip: null, last_position: null };
     const lastPosition = trip.driver_id
-      ? await redisStore.getDriverLastPosition(user.tenantId, trip.driver_id)
+      ? await redisStore.getDriverLastPosition(trip.driver_id)
       : null;
     return { trip, last_position: lastPosition };
   },
 
   /**
-   * CU-16: Viajes activos del tenant para el mapa en vivo del Administrador
+   * CU-16: Viajes activos para el mapa en vivo del Administrador
    */
-  async listActiveTripsForAdmin(tenantId) {
-    const trips = await withTenant(tenantId, async (client) => {
+  async listActiveTripsForAdmin() {
+    const trips = await withTransaction(async (client) => {
       const res = await client.query(
         `SELECT t.*,
                 p.full_name AS passenger_name,
@@ -611,7 +608,7 @@ export const tripService = {
 
     const enriched = await Promise.all(
       trips.map(async (t) => {
-        const livePos = t.driver_id ? await redisStore.getDriverLastPosition(tenantId, t.driver_id) : null;
+        const livePos = t.driver_id ? await redisStore.getDriverLastPosition(t.driver_id) : null;
         let lastPosition = null;
         if (livePos && livePos.lat != null && livePos.lng != null) {
           lastPosition = {

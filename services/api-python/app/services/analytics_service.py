@@ -1,15 +1,15 @@
 """AnalyticsService — Métricas, ranking de conductores, historial de ruta y reportes (CU-18)."""
 from typing import Any
 
-from app.db import tenant_connection
+from app.db import db_connection
 from app.services.fare_service import fare_service
 
 
 class AnalyticsService:
-    async def trip_metrics(self, tenant_id: str) -> dict[str, Any]:
-        bcv_data, bcv_cached = await fare_service.get_bcv_rate(tenant_id)
+    async def trip_metrics(self) -> dict[str, Any]:
+        bcv_data, bcv_cached = await fare_service.get_bcv_rate()
 
-        with tenant_connection(tenant_id) as conn:
+        with db_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -64,9 +64,9 @@ class AnalyticsService:
             },
         }
 
-    def driver_ranking(self, tenant_id: str, limit: int = 10) -> list[dict[str, Any]]:
+    def driver_ranking(self, limit: int = 10) -> list[dict[str, Any]]:
         safe_limit = max(1, min(limit, 50))
-        with tenant_connection(tenant_id) as conn:
+        with db_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -99,9 +99,9 @@ class AnalyticsService:
                 )
                 return [dict(r) for r in cur.fetchall()]
 
-    def recent_alerts(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
+    def recent_alerts(self, limit: int = 50) -> list[dict[str, Any]]:
         safe_limit = max(1, min(limit, 100))
-        with tenant_connection(tenant_id) as conn:
+        with db_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -128,9 +128,9 @@ class AnalyticsService:
                     rows.append(item)
                 return rows
 
-    async def trip_route(self, tenant_id: str, trip_id: str) -> dict[str, Any]:
+    async def trip_route(self, trip_id: str) -> dict[str, Any]:
         trip_coords = None
-        with tenant_connection(tenant_id) as conn:
+        with db_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -192,7 +192,6 @@ class AnalyticsService:
         if trip_coords:
             try:
                 route_data, _ = await fare_service.get_route_data(
-                    tenant_id,
                     float(trip_coords["origin_lat"]),
                     float(trip_coords["origin_lng"]),
                     float(trip_coords["destination_lat"]),

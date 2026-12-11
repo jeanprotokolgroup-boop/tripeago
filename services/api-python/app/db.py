@@ -1,8 +1,6 @@
-"""Conexiones pooled a PostgreSQL 18 con aislamiento estricto RLS (SET LOCAL app.tenant_id)."""
+"""Conexiones pooled a PostgreSQL 18 con transacciones ACID."""
 from contextlib import contextmanager
 import threading
-import uuid
-from fastapi import HTTPException
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
@@ -37,21 +35,11 @@ def close_db_pool() -> None:
             _pool = None
 
 
-def validate_tenant_uuid(tenant_id: str) -> str:
-    try:
-        return str(uuid.UUID(str(tenant_id)))
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="tenant_id inválido para contexto RLS") from exc
-
-
 @contextmanager
-def tenant_connection(tenant_id: str):
-    """Obtiene una conexión del pool y abre una transacción aplicando SET LOCAL app.tenant_id."""
-    safe_tenant = validate_tenant_uuid(tenant_id)
+def db_connection():
+    """Obtiene una conexión del pool dentro de una transacción ACID."""
     with _get_pool().connection() as conn:
         with conn.transaction():
-            with conn.cursor() as cur:
-                cur.execute("SELECT set_config('app.tenant_id', %s, true)", (safe_tenant,))
             yield conn
 
 

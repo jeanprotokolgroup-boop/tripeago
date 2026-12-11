@@ -32,7 +32,7 @@ router.post('/auth/socket-token', verifyJwt, (req, res) => {
 // CU-02: Perfil del usuario autenticado
 router.get('/auth/me', verifyJwt, async (req, res, next) => {
   try {
-    const data = await authService.getProfile(req.user.tenantId, req.user.id);
+    const data = await authService.getProfile(req.user.id);
     res.json(data);
   } catch (err) {
     next(err);
@@ -41,7 +41,7 @@ router.get('/auth/me', verifyJwt, async (req, res, next) => {
 
 router.patch('/auth/me', verifyJwt, async (req, res, next) => {
   try {
-    const user = await authService.updateProfile(req.user.tenantId, req.user.id, req.body || {});
+    const user = await authService.updateProfile(req.user.id, req.body || {});
     res.json({ user });
   } catch (err) {
     next(err);
@@ -51,7 +51,7 @@ router.patch('/auth/me', verifyJwt, async (req, res, next) => {
 // CU-09: Vehículo del conductor
 router.get('/driver/vehicle', verifyJwt, requireRole('driver'), async (req, res, next) => {
   try {
-    const profile = await authService.getProfile(req.user.tenantId, req.user.id);
+    const profile = await authService.getProfile(req.user.id);
     res.json({ vehicle: profile.vehicle, driver_profile: profile.driver_profile });
   } catch (err) {
     next(err);
@@ -60,7 +60,7 @@ router.get('/driver/vehicle', verifyJwt, requireRole('driver'), async (req, res,
 
 router.put('/driver/vehicle', verifyJwt, requireRole('driver'), async (req, res, next) => {
   try {
-    const vehicle = await authService.upsertDriverVehicle(req.user.tenantId, req.user.id, req.body || {});
+    const vehicle = await authService.upsertDriverVehicle(req.user.id, req.body || {});
     res.json({ vehicle });
   } catch (err) {
     next(err);
@@ -70,7 +70,7 @@ router.put('/driver/vehicle', verifyJwt, requireRole('driver'), async (req, res,
 // CU-14: Administración de usuarios y creación de administradores
 router.get('/admin/users', verifyJwt, requireRole('admin'), async (req, res, next) => {
   try {
-    const users = await authService.listUsers(req.user.tenantId, { role: req.query.role });
+    const users = await authService.listUsers({ role: req.query.role });
     res.json({ users });
   } catch (err) {
     next(err);
@@ -79,7 +79,7 @@ router.get('/admin/users', verifyJwt, requireRole('admin'), async (req, res, nex
 
 router.post('/admin/users', verifyJwt, requireRole('admin'), async (req, res, next) => {
   try {
-    const user = await authService.createUserByAdmin(req.user.tenantId, req.body || {});
+    const user = await authService.createUserByAdmin(req.body || {});
     res.status(201).json({ user });
   } catch (err) {
     next(err);
@@ -88,7 +88,7 @@ router.post('/admin/users', verifyJwt, requireRole('admin'), async (req, res, ne
 
 router.patch('/admin/users/:id/status', verifyJwt, requireRole('admin'), async (req, res, next) => {
   try {
-    const user = await authService.setUserStatus(req.user.tenantId, req.params.id, req.body?.is_active);
+    const user = await authService.setUserStatus(req.params.id, req.body?.is_active);
     res.json({ user });
   } catch (err) {
     next(err);
@@ -98,7 +98,7 @@ router.patch('/admin/users/:id/status', verifyJwt, requireRole('admin'), async (
 // CU-15: Aprobación de conductores
 router.get('/admin/drivers', verifyJwt, requireRole('admin'), async (req, res, next) => {
   try {
-    const drivers = await authService.listDrivers(req.user.tenantId, { status: req.query.status });
+    const drivers = await authService.listDrivers({ status: req.query.status });
     res.json({ drivers });
   } catch (err) {
     next(err);
@@ -108,7 +108,6 @@ router.get('/admin/drivers', verifyJwt, requireRole('admin'), async (req, res, n
 router.patch('/admin/drivers/:id/approval', verifyJwt, requireRole('admin'), async (req, res, next) => {
   try {
     const driverProfile = await authService.setDriverApproval(
-      req.user.tenantId,
       req.user.id,
       req.params.id,
       req.body?.approval_status

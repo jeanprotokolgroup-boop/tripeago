@@ -49,8 +49,6 @@ return [
         'socket_token_secret' => env('SOCKET_TOKEN_SECRET', env('JWT_SECRET', 'tripeago-dev-socket-secret-change-in-prod-32b')),
         'socket_token_ttl_seconds' => (int) env('SOCKET_TOKEN_TTL_SECONDS', 3600),
         'internal_key' => env('INTERNAL_SERVICE_KEY', env('NODE_INTERNAL_KEY', 'tripeago-internal-dev-key')),
-        'default_tenant_id' => env('DEFAULT_TENANT_ID', '11111111-1111-1111-1111-111111111111'),
-        'default_tenant_slug' => env('DEFAULT_TENANT_SLUG', 'tripeago-ve'),
         'login_max_attempts' => (int) env('LOGIN_MAX_ATTEMPTS', 8),
         'login_lock_ttl_seconds' => (int) env('LOGIN_LOCK_TTL_SECONDS', 60),
     ],

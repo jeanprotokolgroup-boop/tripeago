@@ -80,7 +80,6 @@
 
                 <form method="POST" action="{{ route('register.submit') }}" class="flex flex-col gap-3.5">
                     @csrf
-                    <input type="hidden" name="tenant_slug" value="{{ old('tenant_slug', config('services.tenant.default_slug', 'tripeago-ve')) }}">
 
                     <label class="w-full flex flex-col gap-1">
                         <span class="text-[13px] font-semibold text-azul-caribe">Nombre completo</span>

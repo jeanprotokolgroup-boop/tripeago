@@ -9,13 +9,12 @@ export function verifyJwt(req, res, next) {
   const token = authHeader.slice(7).trim();
   try {
     const payload = jwt.verify(token, env.jwtSecret);
-    if (!payload.sub || !payload.role || !payload.tenant_id) {
+    if (!payload.sub || !payload.role) {
       return res.status(401).json({ error: 'JWT incompleto', code: 'INVALID_TOKEN' });
     }
     req.user = {
       id: payload.sub,
       role: payload.role,
-      tenantId: payload.tenant_id,
       email: payload.email,
       fullName: payload.full_name,
     };

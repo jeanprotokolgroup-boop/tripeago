@@ -22,7 +22,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="TripeaGo API Python",
-    description="Servicio de cotización (Nominatim/OSRM/BCV), telemetría GPS, alertas y analítica multitenant.",
+    description="Servicio de cotización (Nominatim/OSRM/BCV), telemetría GPS, alertas y analítica operativa.",
     version="1.0.0",
     lifespan=lifespan,
     telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False},

@@ -60,10 +60,6 @@ class ServiceClients
         if ($internal) {
             $headers['X-Internal-Key'] = (string) config('services.security.internal_key');
         }
-        $tenantId = session('user.tenant_id');
-        if ($tenantId) {
-            $headers['X-Tenant-Id'] = (string) $tenantId;
-        }
 
         $timeout = (float) config('services.python.timeout', 2.0);
         $connectTimeout = $timeout <= 2.0 ? 1.5 : min(5.0, $timeout);
@@ -90,7 +86,6 @@ class ServiceClients
         }
 
         $token = $jwt ?? session('jwt');
-        $tenantId = session('user.tenant_id');
         $internalKey = (string) config('services.security.internal_key');
         $nodeUrl = (string) config('services.node.url');
         $pythonUrl = (string) config('services.python.url');
@@ -102,7 +97,6 @@ class ServiceClients
         $raw = Http::pool(function (Pool $pool) use (
             $requests,
             $token,
-            $tenantId,
             $internalKey,
             $nodeUrl,
             $pythonUrl,
@@ -130,9 +124,6 @@ class ServiceClients
 
                 if ($spec['internal'] ?? $isPython) {
                     $headers['X-Internal-Key'] = $internalKey;
-                }
-                if ($isPython && $tenantId) {
-                    $headers['X-Tenant-Id'] = (string) $tenantId;
                 }
 
                 $pending = $pool->as((string) $key)

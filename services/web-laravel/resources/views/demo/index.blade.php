@@ -47,7 +47,7 @@
             ['name' => 'API Laravel Auth', 'sub' => 'Laravel 12 / JWT (:8100)', 'ok' => $authOk],
             ['name' => 'API Node + WSS', 'sub' => 'Express 5 / Socket.IO (:3001)', 'ok' => $nodeOk],
             ['name' => 'API Python FastAPI', 'sub' => 'Tarifas / Telemetría (:8001)', 'ok' => $pyOk],
-            ['name' => 'PostgreSQL 18 RLS', 'sub' => 'Multitenant Single Writer', 'ok' => $pgOk],
+            ['name' => 'PostgreSQL 18', 'sub' => 'Relacional · Escritura Única', 'ok' => $pgOk],
             ['name' => 'Redis 8.12.0', 'sub' => 'Caché TTL + Rate Limit', 'ok' => $rdOk],
         ] as $svc)
             <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 shadow-xs flex items-center justify-between gap-2">

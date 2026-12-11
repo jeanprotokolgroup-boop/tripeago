@@ -2,7 +2,7 @@ name: tripeago
 
 services:
   # ============================================================================
-  # PostgreSQL 18 — Datos de dominio multitenant con FORCE ROW LEVEL SECURITY
+  # PostgreSQL 18 — Datos de dominio relacionales (7 tablas)
   # ============================================================================
   postgres:
     image: postgres:18-alpine
@@ -18,10 +18,11 @@ services:
     volumes:
       - pg18_data:/var/lib/postgresql
       - ./database/migrations/001_init_schema.sql:/docker-entrypoint-initdb.d/01_init_schema.sql:ro
-      - ./database/migrations/002_rls_policies.sql:/docker-entrypoint-initdb.d/02_rls_policies.sql:ro
+      - ./database/migrations/002_roles_permissions.sql:/docker-entrypoint-initdb.d/02_roles_permissions.sql:ro
       - ./database/migrations/003_seed_tripeago_ve.sql:/docker-entrypoint-initdb.d/03_seed_tripeago_ve.sql:ro
       - ./database/migrations/004_demo_seed_pzo.sql:/docker-entrypoint-initdb.d/04_demo_seed_pzo.sql:ro
       - ./database/migrations/005_user_avatar.sql:/docker-entrypoint-initdb.d/05_user_avatar.sql:ro
+      - ./database/migrations/006_remove_multitenancy.sql:/docker-entrypoint-initdb.d/06_remove_multitenancy.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tripeago_owner} -d ${POSTGRES_DB:-tripeago}"]
       interval: 5s
@@ -31,7 +32,7 @@ services:
       - tripeago-net
 
   # ============================================================================
-  # Redis 8.12.0 — Almacén temporal en memoria con TTL y prefijo tenant_id
+  # Redis 8.12.0 — Almacén temporal en memoria con TTL
   # (Solo Node y Python se conectan; Laravel NO se conecta a Redis)
   # ============================================================================
   redis:
@@ -57,7 +58,7 @@ services:
 
   # ============================================================================
   # Node.js 26.x LTS + Express 5.3.0 + Socket.IO 4.8.x (:3001)
-  # Dueño de escritura: tenants, users, driver_profiles, vehicles, trips, ratings
+  # Dueño de escritura: users, driver_profiles, vehicles, trips, ratings
   # ============================================================================
   api-node:
     build:
@@ -73,7 +74,6 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3001
-      DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:-11111111-1111-4111-8111-111111111111}
       DATABASE_URL: ${DATABASE_URL_NODE:-postgresql://tripeago_node:tripeago_node_pass@postgres:5432/tripeago}
       REDIS_URL: ${REDIS_URL:-redis://:tripeago_redis_pass@redis:6379/0}
       JWT_SECRET: ${JWT_SECRET:-tripeago_super_secret_jwt_key_change_me_2026_min_32_chars}
@@ -111,7 +111,6 @@ services:
     environment:
       APP_ENV: production
       PORT: 8001
-      DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:-11111111-1111-4111-8111-111111111111}
       DATABASE_URL: ${DATABASE_URL_PYTHON:-postgresql://tripeago_python:tripeago_python_pass@postgres:5432/tripeago}
       REDIS_URL: ${REDIS_URL:-redis://:tripeago_redis_pass@redis:6379/0}
       JWT_SECRET: ${JWT_SECRET:-tripeago_super_secret_jwt_key_change_me_2026_min_32_chars}
@@ -163,8 +162,6 @@ services:
       DATABASE_URL: ${DATABASE_URL_NODE:-postgresql://tripeago_node:tripeago_node_pass@postgres:5432/tripeago}
       CACHE_STORE: file
       SESSION_DRIVER: array
-      DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:-11111111-1111-4111-8111-111111111111}
-      DEFAULT_TENANT_SLUG: ${DEFAULT_TENANT_SLUG:-tripeago-ve}
       JWT_SECRET: ${JWT_SECRET:-tripeago_super_secret_jwt_key_change_me_2026_min_32_chars}
       JWT_TTL_SECONDS: 28800
       SOCKET_TOKEN_SECRET: ${SOCKET_TOKEN_SECRET:-tripeago_socket_token_secret_change_me_2026_min_32_chars}
@@ -215,7 +212,6 @@ services:
       JWT_SECRET: ${JWT_SECRET:-tripeago_super_secret_jwt_key_change_me_2026_min_32_chars}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-tripeago_internal_x_key_change_me_2026}
       SERVICE_HTTP_TIMEOUT: 2
-      DEFAULT_TENANT_SLUG: ${DEFAULT_TENANT_SLUG:-tripeago-ve}
     ports:
       - "8000:8000"
     networks:
