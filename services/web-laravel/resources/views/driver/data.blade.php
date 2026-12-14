@@ -179,6 +179,16 @@
                 </div>
             </div>
 
+            <!-- Declaración jurada y términos del conductor (Figma 9b) -->
+            <label class="p-3.5 rounded-xl bg-aqua-tint border border-aqua-splash flex items-start gap-2.5 cursor-pointer">
+                <input type="checkbox" name="driver_declaration" value="1" required checked
+                       class="mt-0.5 h-4 w-4 rounded border-light-outline accent-rojo-cta">
+                <span class="text-[11px] text-light-on-surface leading-snug">
+                    Entiendo que la habilitación de mi cuenta depende exclusivamente de la aprobación documental de mi vehículo, y declaro bajo fe de juramento que poseo licencia de conducir y certificado médico vial vigentes conforme a la ley y los
+                    <a href="{{ route('legal.terminos') }}" class="font-semibold text-azul-caribe underline">Términos y Condiciones</a>.
+                </span>
+            </label>
+
             <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-light-outline-variant">
                 <a href="{{ route('driver.dashboard') }}" class="px-5 py-2.5 rounded-full border border-light-outline-variant text-azul-caribe text-sm font-semibold hover:bg-aqua-tint">
                     ← Volver al Panel del Chofer

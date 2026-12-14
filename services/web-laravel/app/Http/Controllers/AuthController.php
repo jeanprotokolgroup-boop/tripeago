@@ -70,6 +70,7 @@ class AuthController
             'password' => ['required', 'string', 'min:6', 'confirmed'],
             'role' => ['required', 'in:passenger,driver'],
             'license_number' => ['required_if:role,driver', 'nullable', 'string', 'max:60'],
+            'accept_terms' => ['accepted'],
         ]);
 
         try {
@@ -164,5 +165,163 @@ class AuthController
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         return redirect()->route('login')->with('success', 'Sesión cerrada. ¡Nos vemos en la vía!');
+    }
+
+    /** Pantalla 0c Figma: Recuperar Clave */
+    public function showForgotPassword(): View|RedirectResponse
+    {
+        if (session('jwt')) {
+            return redirect()->route('dashboard');
+        }
+        return view('auth.forgot-password');
+    }
+
+    public function sendResetCode(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:180'],
+        ]);
+
+        try {
+            $resp = $this->clients->authApi()->post('/api/auth/forgot-password', [
+                'email' => $validated['email'],
+            ]);
+        } catch (\Throwable) {
+            return back()->withInput()->with('error', 'El servicio de autenticación no respondió a tiempo.');
+        }
+
+        if (!$resp->successful()) {
+            return back()->withInput()->with('error', ServiceClients::extractError($resp, 'No se pudo generar el código de verificación.'));
+        }
+
+        session([
+            'pwd_reset_email' => $resp->json('email', $validated['email']),
+            'pwd_reset_demo_code' => $resp->json('demo_code'),
+            'pwd_reset_token' => null,
+        ]);
+
+        return redirect()->route('password.verify')
+            ->with('success', 'Código de 6 dígitos generado. Revisa los detalles en pantalla.');
+    }
+
+    /** Pantalla 0d Figma: Código de Verificación */
+    public function showVerifyCode(): View|RedirectResponse
+    {
+        if (session('jwt')) {
+            return redirect()->route('dashboard');
+        }
+        $email = session('pwd_reset_email');
+        if (!$email) {
+            return redirect()->route('password.forgot')->with('error', 'Ingresa primero tu correo para solicitar un código.');
+        }
+
+        return view('auth.verify-code', [
+            'email' => $email,
+            'demoCode' => session('pwd_reset_demo_code'),
+        ]);
+    }
+
+    public function verifyResetCode(Request $request): RedirectResponse
+    {
+        $email = (string) ($request->input('email') ?: session('pwd_reset_email', ''));
+        $code = preg_replace('/\D+/', '', (string) $request->input('code', ''));
+
+        if ($email === '' || strlen($code) !== 6) {
+            return back()->with('error', 'Ingresa los 6 dígitos del código de verificación.');
+        }
+
+        try {
+            $resp = $this->clients->authApi()->post('/api/auth/verify-reset-code', [
+                'email' => $email,
+                'code' => $code,
+            ]);
+        } catch (\Throwable) {
+            return back()->with('error', 'Timeout verificando el código.');
+        }
+
+        if (!$resp->successful()) {
+            return back()->with('error', ServiceClients::extractError($resp, 'Código inválido o expirado.'));
+        }
+
+        session([
+            'pwd_reset_email' => $resp->json('email', $email),
+            'pwd_reset_token' => $resp->json('reset_token'),
+            'pwd_reset_demo_code' => null,
+        ]);
+
+        return redirect()->route('password.reset')
+            ->with('success', '¡Código verificado! Ya puedes definir tu nueva clave.');
+    }
+
+    public function resendResetCode(): RedirectResponse
+    {
+        $email = session('pwd_reset_email');
+        if (!$email) {
+            return redirect()->route('password.forgot');
+        }
+
+        try {
+            $resp = $this->clients->authApi()->post('/api/auth/forgot-password', ['email' => $email]);
+        } catch (\Throwable) {
+            return back()->with('error', 'No se pudo reenviar el código.');
+        }
+
+        if (!$resp->successful()) {
+            return back()->with('error', ServiceClients::extractError($resp, 'No se pudo reenviar el código.'));
+        }
+
+        session(['pwd_reset_demo_code' => $resp->json('demo_code')]);
+        return back()->with('success', '¡Nuevo código enviado al correo!');
+    }
+
+    /** Pantalla 0e Figma: Cambio de Contraseña */
+    public function showResetPassword(): View|RedirectResponse
+    {
+        if (session('jwt')) {
+            return redirect()->route('dashboard');
+        }
+        $email = session('pwd_reset_email');
+        $token = session('pwd_reset_token');
+        if (!$email || !$token) {
+            return redirect()->route('password.forgot')->with('error', 'Valida primero tu código de recuperación.');
+        }
+
+        return view('auth.reset-password', [
+            'email' => $email,
+            'resetToken' => $token,
+        ]);
+    }
+
+    public function resetPassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $email = (string) session('pwd_reset_email', '');
+        $token = (string) session('pwd_reset_token', '');
+        if ($email === '' || $token === '') {
+            return redirect()->route('password.forgot')->with('error', 'La sesión de recuperación expiró. Solicita un nuevo código.');
+        }
+
+        try {
+            $resp = $this->clients->authApi()->post('/api/auth/reset-password', [
+                'email' => $email,
+                'reset_token' => $token,
+                'password' => $validated['password'],
+                'password_confirmation' => $request->input('password_confirmation'),
+            ]);
+        } catch (\Throwable) {
+            return back()->with('error', 'Timeout guardando la nueva contraseña.');
+        }
+
+        if (!$resp->successful()) {
+            return back()->with('error', ServiceClients::extractError($resp, 'No se pudo actualizar la contraseña.'));
+        }
+
+        session()->forget(['pwd_reset_email', 'pwd_reset_demo_code', 'pwd_reset_token']);
+
+        return redirect()->route('login')
+            ->with('success', '¡Contraseña actualizada al pelo! Ya puedes iniciar sesión con tu nueva clave.');
     }
 }

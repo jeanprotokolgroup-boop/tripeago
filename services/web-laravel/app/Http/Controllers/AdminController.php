@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\ServiceClients;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -205,5 +206,74 @@ class AdminController
         }
 
         return back()->with('success', 'Estado de aprobación del conductor actualizado.');
+    }
+
+    /** Pantalla 10g Figma: Tasa de Cálculo y Tarifas */
+    public function tarifas(): View
+    {
+        $config = null;
+        try {
+            $resp = $this->clients->python()->get('/fares/config');
+            if ($resp->successful()) {
+                $config = $resp->json();
+            }
+        } catch (\Throwable) {
+        }
+
+        return view('admin.tarifas', [
+            'user' => session('user'),
+            'categories' => $config['categories'] ?? [],
+            'bcvRate' => (float) ($config['bcv_rate'] ?? $this->fetchBcvRate()),
+        ]);
+    }
+
+    public function saveTarifa(Request $request): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'min:2', 'max:40'],
+            'name' => ['required', 'string', 'min:2', 'max:80'],
+            'desc' => ['nullable', 'string', 'max:240'],
+            'minima' => ['required', 'numeric', 'min:0.5', 'max:200'],
+            'base_m' => ['required', 'integer', 'min:0', 'max:50000'],
+            'km' => ['required', 'numeric', 'min:0.1', 'max:50'],
+            'metro' => ['required', 'numeric', 'min:0.00005', 'max:0.5'],
+            'recargo_8pm' => ['nullable', 'numeric', 'min:0', 'max:200'],
+            'recargo_11pm' => ['nullable', 'numeric', 'min:0', 'max:200'],
+            'recargo_feriado' => ['nullable', 'numeric', 'min:0', 'max:200'],
+        ]);
+
+        try {
+            $resp = $this->clients->python()->put('/fares/config', [
+                'code' => $validated['code'],
+                'name' => $validated['name'],
+                'desc' => $validated['desc'] ?? '',
+                'minima' => (float) $validated['minima'],
+                'base_m' => (int) $validated['base_m'],
+                'km' => (float) $validated['km'],
+                'metro' => (float) $validated['metro'],
+                'recargo_8pm' => (float) ($validated['recargo_8pm'] ?? 15),
+                'recargo_11pm' => (float) ($validated['recargo_11pm'] ?? 25),
+                'recargo_feriado' => (float) ($validated['recargo_feriado'] ?? 20),
+            ]);
+        } catch (\Throwable) {
+            if ($request->expectsJson()) {
+                return response()->json(['error' => 'Timeout guardando tarifas en el motor Python.'], 504);
+            }
+            return back()->with('error', 'Timeout guardando tarifas.');
+        }
+
+        if (!$resp->successful()) {
+            $err = ServiceClients::extractError($resp, 'No se pudo guardar la tarifa.');
+            if ($request->expectsJson()) {
+                return response()->json(['error' => $err], $resp->status());
+            }
+            return back()->with('error', $err);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json($resp->json(), 200);
+        }
+
+        return back()->with('success', "Tarifas actualizadas para {$validated['name']}.");
     }
 }

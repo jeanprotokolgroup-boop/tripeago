@@ -1,5 +1,7 @@
 """FareService — Cotización de viajes (CU-04): Venezuela 422, Haversine, OSRM, BCV y caché Redis."""
 import asyncio
+from copy import deepcopy
+import re
 from typing import Any
 from fastapi import HTTPException
 
@@ -9,40 +11,113 @@ from app.services.cache_service import cache_service
 from app.services.external_clients import external_clients
 from app.utils.geo import assert_venezuela
 
-CATEGORY_META: dict[str, dict[str, Any]] = {
+DEFAULT_TARIFFS: dict[str, dict[str, Any]] = {
+    "moto": {
+        "code": "moto",
+        "name": "Moto Al Tiro",
+        "subtitle": "1 puesto • Llega en 2 min",
+        "desc": "Moto ágil para traslados rápidos en ciudad.",
+        "minima": 1.20,
+        "base_m": 1000,
+        "km": 0.55,
+        "metro": 0.00055,
+        "recargo_8pm": 15,
+        "recargo_11pm": 25,
+        "recargo_feriado": 20,
+        "trip_category": True,
+    },
     "standard": {
         "code": "standard",
-        "label": "TripeaGo ahí mismito",
+        "name": "TripeaGo Auto",
         "subtitle": "4 puestos • Económico",
-        "multiplier": 1.0,
+        "desc": "Vehículo compacto con aire acondicionado para uso diario.",
+        "minima": 2.00,
+        "base_m": 1000,
+        "km": 0.85,
+        "metro": 0.00085,
+        "recargo_8pm": 15,
+        "recargo_11pm": 25,
+        "recargo_feriado": 20,
+        "trip_category": True,
     },
     "comfort": {
         "code": "comfort",
-        "label": "TripeaGo Full Equipo",
+        "name": "Full Equipo",
         "subtitle": "Aire frío • Sedán confort",
-        "multiplier": 1.35,
+        "desc": "Vehículo amplio y confortable para viajes ejecutivos o con equipaje.",
+        "minima": 3.00,
+        "base_m": 1200,
+        "km": 1.15,
+        "metro": 0.00115,
+        "recargo_8pm": 15,
+        "recargo_11pm": 25,
+        "recargo_feriado": 20,
+        "trip_category": True,
     },
     "xl": {
         "code": "xl",
-        "label": "TripeaGo Camionetón",
+        "name": "TripeaGo Camionetón",
         "subtitle": "6 puestos • Pa' todo el combo",
-        "multiplier": 1.75,
-    },
-    "moto": {
-        "code": "moto",
-        "label": "TripeaGo Moto Express",
-        "subtitle": "1 puesto • Esquiva las colas",
-        "multiplier": 0.75,
+        "desc": "Camioneta espaciosa con aire acondicionado para hasta 6 pasajeros y equipaje.",
+        "minima": 3.50,
+        "base_m": 1200,
+        "km": 1.35,
+        "metro": 0.00135,
+        "recargo_8pm": 15,
+        "recargo_11pm": 25,
+        "recargo_feriado": 20,
+        "trip_category": True,
     },
 }
 
 
 class FareService:
-    @staticmethod
-    def calculate_usd(distance_km: float, vehicle_category: str = "standard") -> float:
-        meta = CATEGORY_META.get(vehicle_category, CATEGORY_META["standard"])
-        raw = (settings.fare_base_usd + distance_km * settings.fare_per_km_usd) * meta["multiplier"]
-        return round(max(settings.fare_min_usd, raw), 2)
+    def __init__(self) -> None:
+        self._memory_tariffs: dict[str, dict[str, Any]] = deepcopy(DEFAULT_TARIFFS)
+
+    def get_tariff_config(self) -> dict[str, dict[str, Any]]:
+        cached = cache_service.get_tariff_config()
+        if isinstance(cached, dict) and cached:
+            self._memory_tariffs = cached
+            return cached
+        return deepcopy(self._memory_tariffs)
+
+    def save_tariff_category(self, code: str, payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+        clean_code = re.sub(r"[^a-z0-9_]+", "_", code.strip().lower()).strip("_")
+        if not clean_code:
+            clean_code = "nave_custom"
+        config = self.get_tariff_config()
+        existing = config.get(clean_code, {})
+        km_val = round(float(payload.get("km", existing.get("km", 1.00))), 2)
+        metro_val = round(float(payload.get("metro", km_val / 1000.0)), 5)
+        item = {
+            "code": clean_code,
+            "name": str(payload.get("name") or existing.get("name") or clean_code).strip(),
+            "subtitle": str(payload.get("desc") or existing.get("subtitle") or "Categoría personalizada").strip()[:70],
+            "desc": str(payload.get("desc") or existing.get("desc") or "").strip(),
+            "minima": round(float(payload.get("minima", existing.get("minima", 2.50))), 2),
+            "base_m": int(payload.get("base_m", existing.get("base_m", 1000))),
+            "km": km_val,
+            "metro": metro_val,
+            "recargo_8pm": float(payload.get("recargo_8pm", existing.get("recargo_8pm", 15))),
+            "recargo_11pm": float(payload.get("recargo_11pm", existing.get("recargo_11pm", 25))),
+            "recargo_feriado": float(payload.get("recargo_feriado", existing.get("recargo_feriado", 20))),
+            "trip_category": clean_code in ("moto", "standard", "comfort", "xl"),
+        }
+        config[clean_code] = item
+        self._memory_tariffs = config
+        cache_service.set_tariff_config(config)
+        return item, config
+
+    def calculate_usd(self, distance_km: float, vehicle_category: str = "standard") -> float:
+        config = self.get_tariff_config()
+        meta = config.get(vehicle_category) or config.get("standard") or DEFAULT_TARIFFS["standard"]
+        minima = float(meta.get("minima", settings.fare_min_usd))
+        base_m = float(meta.get("base_m", 1000))
+        metro = float(meta.get("metro", float(meta.get("km", settings.fare_per_km_usd)) / 1000.0))
+        extra_m = max(0.0, (float(distance_km) * 1000.0) - base_m)
+        raw = minima + (extra_m * metro)
+        return round(max(minima, raw), 2)
 
     async def get_bcv_rate(self) -> tuple[dict[str, Any], bool]:
         cached = cache_service.get_rate()
@@ -148,15 +223,18 @@ class FareService:
         distance_km = float(route_data["distance_km"])
         duration_min = int(route_data["duration_min"])
 
+        config = self.get_tariff_config()
+        trip_codes = ("moto", "standard", "comfort", "xl")
         categories = []
-        for code, meta in CATEGORY_META.items():
+        for code in trip_codes:
+            meta = config.get(code) or DEFAULT_TARIFFS[code]
             usd = self.calculate_usd(distance_km, code)
             ves = round(usd * bcv_rate, 2)
             categories.append(
                 {
                     "code": code,
-                    "label": meta["label"],
-                    "subtitle": meta["subtitle"],
+                    "label": meta["name"],
+                    "subtitle": meta.get("subtitle") or meta.get("desc") or "",
                     "estimated_fare_usd": usd,
                     "estimated_fare_ves": ves,
                 }

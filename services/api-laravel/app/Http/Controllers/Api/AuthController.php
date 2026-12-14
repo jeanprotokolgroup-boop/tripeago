@@ -382,4 +382,136 @@ class AuthController extends Controller
 
         return response()->json(['message' => 'Sesión cerrada.'], 200);
     }
+
+    /**
+     * Paso 1 recuperación de clave (0c): genera código OTP de 6 dígitos y lo guarda en caché (10 min).
+     */
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $rawEmail = trim((string) $request->input('email', ''));
+        if ($rawEmail === '' || filter_var($rawEmail, FILTER_VALIDATE_EMAIL) === false) {
+            return response()->json(['error' => 'Ingresa un correo electrónico válido.'], 422);
+        }
+
+        $email = mb_strtolower($rawEmail);
+        $user = DB::selectOne(
+            'SELECT id, email, is_active FROM users WHERE email = ? AND is_active = TRUE LIMIT 1',
+            [$email]
+        );
+
+        if (! $user) {
+            return response()->json(['error' => 'No encontramos una cuenta activa con ese correo.'], 404);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $cacheKey = 'tripeago:pwd_reset:' . sha1($email);
+
+        Cache::put($cacheKey, [
+            'code' => $code,
+            'user_id' => $user->id,
+            'attempts' => 0,
+        ], now()->addMinutes(10));
+
+        $this->audit->record($request, 'auth.forgot_password', 'user', (string) $user->id, 'success', (string) $user->id);
+
+        return response()->json([
+            'message' => 'Código de verificación generado.',
+            'email' => $email,
+            'expires_in_seconds' => 600,
+            'demo_code' => $code,
+        ], 200);
+    }
+
+    /**
+     * Paso 2 recuperación de clave (0d): valida el código OTP de 6 dígitos y emite reset_token efímero.
+     */
+    public function verifyResetCode(Request $request): JsonResponse
+    {
+        $rawEmail = trim((string) $request->input('email', ''));
+        $code = preg_replace('/\D+/', '', (string) $request->input('code', ''));
+
+        if ($rawEmail === '' || filter_var($rawEmail, FILTER_VALIDATE_EMAIL) === false || strlen($code) !== 6) {
+            return response()->json(['error' => 'Ingresa un correo válido y el código de 6 dígitos.'], 422);
+        }
+
+        $email = mb_strtolower($rawEmail);
+        $cacheKey = 'tripeago:pwd_reset:' . sha1($email);
+        $entry = Cache::get($cacheKey);
+
+        if (! is_array($entry) || empty($entry['code']) || empty($entry['user_id'])) {
+            return response()->json(['error' => 'El código expiró o no existe. Solicita uno nuevo.'], 422);
+        }
+
+        $attempts = (int) ($entry['attempts'] ?? 0);
+        if ($attempts >= 5) {
+            Cache::forget($cacheKey);
+            return response()->json(['error' => 'Demasiados intentos fallidos. Solicita un nuevo código.'], 422);
+        }
+
+        if (! hash_equals((string) $entry['code'], $code)) {
+            $entry['attempts'] = $attempts + 1;
+            Cache::put($cacheKey, $entry, now()->addMinutes(10));
+            return response()->json(['error' => 'Código de verificación incorrecto.'], 422);
+        }
+
+        $resetToken = bin2hex(random_bytes(24));
+        $tokenKey = 'tripeago:pwd_reset_token:' . sha1($email);
+        Cache::put($tokenKey, [
+            'token' => $resetToken,
+            'user_id' => $entry['user_id'],
+        ], now()->addMinutes(10));
+        Cache::forget($cacheKey);
+
+        return response()->json([
+            'verified' => true,
+            'email' => $email,
+            'reset_token' => $resetToken,
+        ], 200);
+    }
+
+    /**
+     * Paso 3 recuperación de clave (0e): actualiza password_hash con reset_token validado.
+     */
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $rawEmail = trim((string) $request->input('email', ''));
+        $resetToken = trim((string) $request->input('reset_token', ''));
+        $password = (string) $request->input('password', '');
+        $confirmation = (string) $request->input('password_confirmation', '');
+
+        if ($rawEmail === '' || filter_var($rawEmail, FILTER_VALIDATE_EMAIL) === false || $resetToken === '') {
+            return response()->json(['error' => 'La sesión de recuperación es inválida. Solicita un nuevo código.'], 422);
+        }
+        if (mb_strlen($password) < 8) {
+            return response()->json(['error' => 'La nueva contraseña debe tener al menos 8 caracteres.'], 422);
+        }
+        if ($password !== $confirmation) {
+            return response()->json(['error' => 'Las contraseñas no coinciden.'], 422);
+        }
+
+        $email = mb_strtolower($rawEmail);
+        $tokenKey = 'tripeago:pwd_reset_token:' . sha1($email);
+        $entry = Cache::get($tokenKey);
+
+        if (! is_array($entry) || empty($entry['token']) || empty($entry['user_id']) || ! hash_equals((string) $entry['token'], $resetToken)) {
+            return response()->json(['error' => 'La sesión de cambio de contraseña expiró. Solicita un nuevo código.'], 422);
+        }
+
+        $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+
+        DB::transaction(function () use ($passwordHash, $entry) {
+            DB::update(
+                'UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?',
+                [$passwordHash, $entry['user_id']]
+            );
+        });
+
+        Cache::forget($tokenKey);
+        Cache::forget('tripeago:pwd_reset:' . sha1($email));
+        Cache::forget('tripeago:login_attempts:' . sha1($email));
+
+        $this->audit->record($request, 'auth.reset_password', 'user', (string) $entry['user_id'], 'success', (string) $entry['user_id']);
+
+        return response()->json(['message' => '¡Contraseña actualizada al pelo!'], 200);
+    }
 }

@@ -113,5 +113,11 @@ class CacheService:
         route_key = f"cache:route:{o_lat:.4f},{o_lng:.4f}:{d_lat:.4f},{d_lng:.4f}"
         return self.set(route_key, data, TTL_ROUTE)
 
+    def get_tariff_config(self) -> Optional[dict[str, Any]]:
+        return self.get("config:tariffs")
+
+    def set_tariff_config(self, data: dict[str, Any]) -> bool:
+        return self.set("config:tariffs", data, 86400 * 30)
+
 
 cache_service = CacheService()

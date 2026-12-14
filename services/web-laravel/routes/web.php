@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemoController;
 use App\Http\Controllers\DriverController;
+use App\Http\Controllers\LegalController;
 use App\Http\Controllers\TripController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +28,20 @@ Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
 Route::post('/register', [AuthController::class, 'register'])->name('register.submit');
 
+// Recuperación de contraseña (pantallas Figma 0c, 0d, 0e)
+Route::get('/recuperar-clave', [AuthController::class, 'showForgotPassword'])->name('password.forgot');
+Route::post('/recuperar-clave', [AuthController::class, 'sendResetCode'])->name('password.forgot.submit');
+Route::get('/verificar-codigo', [AuthController::class, 'showVerifyCode'])->name('password.verify');
+Route::post('/verificar-codigo', [AuthController::class, 'verifyResetCode'])->name('password.verify.submit');
+Route::post('/verificar-codigo/reenviar', [AuthController::class, 'resendResetCode'])->name('password.verify.resend');
+Route::get('/cambiar-clave', [AuthController::class, 'showResetPassword'])->name('password.reset');
+Route::post('/cambiar-clave', [AuthController::class, 'resetPassword'])->name('password.reset.submit');
+
+// Documentación legal pública (pantallas Figma 11a, 11b, 11c)
+Route::get('/legal/terminos', [LegalController::class, 'terminos'])->name('legal.terminos');
+Route::get('/legal/privacidad', [LegalController::class, 'privacidad'])->name('legal.privacidad');
+Route::get('/legal/aviso-legal', [LegalController::class, 'avisoLegal'])->name('legal.aviso');
+
 // Rutas protegidas por JwtMiddleware (sesión de servidor)
 Route::middleware(['jwt'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
@@ -43,6 +58,8 @@ Route::middleware(['jwt'])->group(function () {
         Route::get('/trips/{id}', [TripController::class, 'show'])->name('trips.show');
         Route::post('/trips/{id}/cancel', [TripController::class, 'cancel'])->name('trips.cancel');
         Route::post('/trips/{id}/rating', [TripController::class, 'rate'])->name('trips.rate');
+        Route::get('/trips/{id}/alerta', [TripController::class, 'showAlert'])->name('trips.alert');
+        Route::post('/trips/{id}/alerta', [TripController::class, 'submitAlert'])->name('trips.alert.submit');
         Route::get('/history', [TripController::class, 'history'])->name('history');
     });
 
@@ -68,6 +85,8 @@ Route::middleware(['jwt'])->group(function () {
         Route::get('/viajes', [AdminController::class, 'viajes'])->name('viajes');
         Route::get('/reportes', [AdminController::class, 'reportes'])->name('reportes');
         Route::get('/administradores', [AdminController::class, 'administradores'])->name('administradores');
+        Route::get('/tarifas', [AdminController::class, 'tarifas'])->name('tarifas');
+        Route::put('/tarifas', [AdminController::class, 'saveTarifa'])->name('tarifas.save');
         Route::post('/users', [AdminController::class, 'createUser'])->name('users.store');
         Route::patch('/users/{id}/status', [AdminController::class, 'updateUserStatus'])->name('users.status');
         Route::patch('/drivers/{id}/approval', [AdminController::class, 'updateDriverApproval'])->name('drivers.approval');

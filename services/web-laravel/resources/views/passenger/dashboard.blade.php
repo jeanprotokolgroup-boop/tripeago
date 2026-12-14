@@ -459,10 +459,10 @@ setupPlaceAutocomplete('origin');
 setupPlaceAutocomplete('destination');
 
 const ICON_MAP = {
-    standard: { icon: 'local_taxi', bg: 'bg-amarillo-soft', color: 'text-on-warning', badge: 'Cerquita' },
-    comfort:  { icon: 'directions_car', bg: 'bg-light-surface-ivory', color: 'text-azul-caribe', badge: null },
-    xl:       { icon: 'airport_shuttle', bg: 'bg-light-surface-ivory', color: 'text-azul-caribe', badge: null },
-    moto:     { icon: 'two_wheeler', bg: 'bg-aqua-soft', color: 'text-aqua-deep', badge: 'Rápido' },
+    standard: { icon: 'local_taxi', bg: 'bg-amarillo-soft', color: 'text-on-warning', badge: 'Cerquita', badgeClass: 'bg-aqua-soft text-aqua-deep' },
+    comfort:  { icon: 'directions_car', bg: 'bg-light-surface-ivory', color: 'text-azul-caribe', badge: null, badgeClass: '' },
+    xl:       { icon: 'airport_shuttle', bg: 'bg-light-surface-ivory', color: 'text-azul-caribe', badge: null, badgeClass: '' },
+    moto:     { icon: 'two_wheeler', bg: 'bg-aqua-soft', color: 'text-aqua-deep', badge: 'Al tiro', badgeClass: 'bg-amarillo-soft text-on-warning' },
 };
 
 function selectCategory(code, usd) {
@@ -539,7 +539,7 @@ async function requestQuote() {
                 <div class="flex flex-col gap-0.5 min-w-0">
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <h3 class="font-title font-bold text-[15px] text-azul-caribe">${cat.label}</h3>
-                        ${style.badge ? `<span class="px-2 py-0.5 rounded-full bg-aqua-soft text-aqua-deep text-[10px] font-bold">${style.badge}</span>` : ''}
+                        ${style.badge ? `<span class="px-2 py-0.5 rounded-full ${style.badgeClass || 'bg-aqua-soft text-aqua-deep'} text-[10px] font-bold">${style.badge}</span>` : ''}
                     </div>
                     <p class="text-xs text-light-on-surface-variant truncate">${cat.subtitle}</p>
                 </div>

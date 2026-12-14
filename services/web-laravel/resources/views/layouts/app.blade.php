@@ -461,6 +461,10 @@
                                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors {{ request()->routeIs('admin.administradores') ? 'bg-light-surface text-rojo-cta' : 'text-blanco hover:bg-error' }}">
                                 <span>Administradores</span>
                             </a>
+                            <a href="{{ route('admin.tarifas') }}"
+                               class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors {{ request()->routeIs('admin.tarifas') ? 'bg-light-surface text-rojo-cta' : 'text-blanco hover:bg-error' }}">
+                                <span>Tarifas</span>
+                            </a>
                         @endif
                     </nav>
                 </div>

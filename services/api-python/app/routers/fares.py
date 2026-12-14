@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 
-from app.schemas import FareQuoteRequest
-from app.security import AuthContext, verify_jwt_or_internal
+from app.schemas import FareQuoteRequest, TariffConfigIn
+from app.security import AuthContext, require_admin, verify_jwt_or_internal
 from app.services.fare_service import fare_service
 
 router = APIRouter(prefix="/fares", tags=["Fares & Quote (CU-04)"])
@@ -20,6 +20,26 @@ async def quote_fare(
 async def current_bcv_rate(_auth: AuthContext = Depends(verify_jwt_or_internal)):
     rate_data, cached = await fare_service.get_bcv_rate()
     return {**rate_data, "cached": cached}
+
+
+@router.get("/config")
+async def get_tariff_config(_auth: AuthContext = Depends(verify_jwt_or_internal)):
+    """Devuelve las tarifas configuradas por categoría de nave y tasa BCV."""
+    rate_data, _ = await fare_service.get_bcv_rate()
+    return {
+        "categories": fare_service.get_tariff_config(),
+        "bcv_rate": float(rate_data.get("rate", 47.0)),
+    }
+
+
+@router.put("/config")
+async def update_tariff_config(
+    payload: TariffConfigIn,
+    _auth: AuthContext = Depends(require_admin),
+):
+    """Guarda o crea una categoría de nave y su tarifa por km/metro (Figma 10g)."""
+    item, categories = fare_service.save_tariff_category(payload.code, payload.model_dump())
+    return {"status": "ok", "category": item, "categories": categories}
 
 
 @router.get("/geocode")

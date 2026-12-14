@@ -30,6 +30,21 @@
             Viaje completado
         </span>
     @endif
+
+    @if (in_array($status, ['requested', 'accepted', 'in_progress'], true))
+        @if ($status === 'in_progress')
+            <button type="button" onclick="shareActiveTripRoute()"
+                    class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-light-surface text-azul-caribe text-xs font-semibold hover:bg-aqua-tint transition cursor-pointer">
+                <span class="material-symbols-outlined text-[17px]">share_location</span>
+                <span id="trip-share-label">Compartir Ruta</span>
+            </button>
+        @endif
+        <a href="{{ route('passenger.trips.alert', ['id' => $trip['id']]) }}" aria-label="Enviar alerta"
+           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-light-surface text-error border border-rojo-gotrip/40 text-xs font-bold hover:bg-amarillo-soft transition">
+            <span class="material-symbols-outlined text-[17px]">warning</span>
+            <span>Alerta</span>
+        </a>
+    @endif
 @endsection
 
 @section('content')
@@ -308,7 +323,24 @@
                 </div>
             </div>
 
-            <!-- Pie de acciones (CU-06: Cancelar solo en requested o accepted) -->
+            <!-- Pie de acciones (Alerta 6b / Compartir / Cancelar solo en requested o accepted) -->
+            @if (in_array($status, ['requested', 'accepted', 'in_progress'], true))
+                <div class="lg:hidden flex items-center gap-2 pt-2">
+                    @if ($status === 'in_progress')
+                        <button type="button" onclick="shareActiveTripRoute()"
+                                class="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-aqua-tint border border-aqua-splash text-azul-caribe text-xs font-semibold cursor-pointer">
+                            <span class="material-symbols-outlined text-[17px]">share_location</span>
+                            <span>Compartir</span>
+                        </button>
+                    @endif
+                    <a href="{{ route('passenger.trips.alert', ['id' => $trip['id']]) }}"
+                       class="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-amarillo-soft border border-rojo-gotrip text-error text-xs font-bold">
+                        <span class="material-symbols-outlined text-[17px]">warning</span>
+                        <span>Reportar Alerta</span>
+                    </a>
+                </div>
+            @endif
+
             @if (in_array($status, ['requested', 'accepted'], true))
                 <form method="POST" action="{{ route('passenger.trips.cancel', ['id' => $trip['id']]) }}" class="flex flex-col gap-2 pt-3 border-t border-light-outline-variant">
                     @csrf
@@ -482,6 +514,23 @@ if (document.getElementById('trip-live-map')) {
         });
         socket.on('trip:status', (updated) => {
             if (updated.id === trip.id && updated.status !== trip.status) window.location.reload();
+        });
+    }
+}
+
+function shareActiveTripRoute() {
+    const shareText = `TripeaGo • Viaje en curso: {{ addslashes($trip['origin_address']) }} → {{ addslashes($trip['destination_address']) }}. ${window.location.href}`;
+    if (navigator.share) {
+        navigator.share({ title: 'Mi ruta en TripeaGo', text: shareText, url: window.location.href }).catch(() => {});
+        return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareText).then(() => {
+            const lbl = document.getElementById('trip-share-label');
+            if (lbl) {
+                lbl.textContent = '¡Ruta copiada!';
+                setTimeout(() => { lbl.textContent = 'Compartir Ruta'; }, 2500);
+            }
         });
     }
 }

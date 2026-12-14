@@ -191,4 +191,61 @@ class TripController
             'trips' => $trips,
         ]);
     }
+
+    /** Pantalla 6b Figma: Alerta en Ruta durante viaje activo */
+    public function showAlert(string $id): View|RedirectResponse
+    {
+        $responses = $this->clients->parallel([
+            'trip' => ['service' => 'node', 'path' => "/api/trips/{$id}"],
+            'route' => ['service' => 'python', 'path' => "/analytics/trips/{$id}/route"],
+        ]);
+
+        if (!$responses['trip']) {
+            return redirect()->route('passenger.dashboard')->with('error', 'No se pudo cargar la alerta para este viaje.');
+        }
+
+        return view('passenger.alert', [
+            'user' => session('user'),
+            'trip' => $responses['trip']->json('trip'),
+            'lastPosition' => $responses['trip']->json('last_position'),
+            'plannedPolyline' => $responses['route']?->json('planned_polyline', []) ?? [],
+        ]);
+    }
+
+    /** Registra alerta manual en Python (/telemetry/alerts/manual) y la despacha a Central Admin */
+    public function submitAlert(Request $request, string $id): RedirectResponse
+    {
+        $validated = $request->validate([
+            'motivo_alerta' => ['required', 'in:cambio_ruta,cancelacion_carrera,otros'],
+            'observacion' => ['nullable', 'string', 'max:240'],
+            'lat' => ['nullable', 'numeric'],
+            'lng' => ['nullable', 'numeric'],
+        ]);
+
+        try {
+            $resp = $this->clients->python()->post('/telemetry/alerts/manual', [
+                'trip_id' => $id,
+                'motivo_alerta' => $validated['motivo_alerta'],
+                'observacion' => $validated['observacion'] ?? '',
+                'lat' => isset($validated['lat']) ? (float) $validated['lat'] : null,
+                'lng' => isset($validated['lng']) ? (float) $validated['lng'] : null,
+                'reporter_id' => session('user.id'),
+            ]);
+        } catch (\Throwable) {
+            return back()->withInput()->with('error', 'No se pudo enviar la alerta en este momento (timeout).');
+        }
+
+        if (!$resp->successful()) {
+            return back()->withInput()->with('error', ServiceClients::extractError($resp, 'No se pudo registrar la alerta.'));
+        }
+
+        $labels = [
+            'cambio_ruta' => 'Cambio de ruta',
+            'cancelacion_carrera' => 'Cancelación de carrera',
+            'otros' => 'Otros',
+        ];
+        $motivo = $labels[$validated['motivo_alerta']] ?? 'Alerta';
+
+        return back()->with('success', "Alerta registrada ({$motivo}). Monitoreo en vivo activado en Central Admin.");
+    }
 }

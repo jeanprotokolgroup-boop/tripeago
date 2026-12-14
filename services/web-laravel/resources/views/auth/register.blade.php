@@ -159,14 +159,32 @@
                         </label>
                     </div>
 
-                    <label class="flex items-start gap-2.5 pt-0.5 cursor-pointer">
-                        <input type="checkbox" required checked class="mt-0.5 h-4 w-4 rounded border-light-outline accent-rojo-cta">
-                        <span class="text-[11px] text-light-on-surface-variant leading-snug">
-                            Acepto los términos de uso y verificación de identidad de TripeaGo.
-                        </span>
-                    </label>
+                    <!-- Documentos legales y aceptación (Figma 0b) -->
+                    <div id="terms-box" class="flex flex-col gap-2.5 p-3 rounded-xl bg-aqua-tint border border-aqua-splash transition-colors">
+                        <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-semibold">
+                            <a href="{{ route('legal.terminos') }}" class="inline-flex items-center gap-1 text-azul-caribe hover:text-rojo-cta underline">
+                                <span class="material-symbols-outlined text-[15px]">description</span>
+                                <span>Términos y Condiciones</span>
+                            </a>
+                            <a href="{{ route('legal.privacidad') }}" class="inline-flex items-center gap-1 text-azul-caribe hover:text-rojo-cta underline">
+                                <span class="material-symbols-outlined text-[15px]">shield</span>
+                                <span>Política de Privacidad</span>
+                            </a>
+                            <a href="{{ route('legal.aviso') }}" class="inline-flex items-center gap-1 text-azul-caribe hover:text-rojo-cta underline">
+                                <span class="material-symbols-outlined text-[15px]">gavel</span>
+                                <span>Aviso Legal</span>
+                            </a>
+                        </div>
+                        <label class="flex items-start gap-2.5 pt-1.5 border-t border-light-outline-variant/70 cursor-pointer">
+                            <input id="accept-terms-checkbox" type="checkbox" name="accept_terms" value="1" required checked onchange="toggleTermsConsent(this)"
+                                   class="mt-0.5 h-4 w-4 rounded border-light-outline accent-rojo-cta">
+                            <span class="text-[11px] text-light-on-surface leading-snug">
+                                He leído y acepto los Términos y Condiciones, Política de Privacidad y Aviso Legal de TripeaGo.
+                            </span>
+                        </label>
+                    </div>
 
-                    <button type="submit"
+                    <button id="create-account-btn" type="submit"
                             class="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 min-h-[52px] rounded-full bg-rojo-cta text-blanco font-semibold text-[15px] shadow-sm hover:bg-rojo-gotrip transition cursor-pointer">
                         Crear cuenta
                     </button>
@@ -192,6 +210,23 @@
 function toggleLicense() {
     const isDriver = document.querySelector('input[name="role"]:checked')?.value === 'driver';
     document.getElementById('license-wrapper').classList.toggle('hidden', !isDriver);
+}
+
+function toggleTermsConsent(checkbox) {
+    const box = document.getElementById('terms-box');
+    const btn = document.getElementById('create-account-btn');
+    if (!box || !btn) return;
+    if (checkbox.checked) {
+        box.classList.remove('bg-amarillo-soft', 'border-warning');
+        box.classList.add('bg-aqua-tint', 'border-aqua-splash');
+        btn.disabled = false;
+        btn.classList.remove('opacity-50', 'cursor-not-allowed');
+    } else {
+        box.classList.remove('bg-aqua-tint', 'border-aqua-splash');
+        box.classList.add('bg-amarillo-soft', 'border-warning');
+        btn.disabled = true;
+        btn.classList.add('opacity-50', 'cursor-not-allowed');
+    }
 }
 </script>
 @endpush

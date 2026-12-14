@@ -56,3 +56,25 @@ class AlertEventOut(BaseModel):
     lng: Optional[float] = None
     metadata: dict[str, Any] = {}
     created_at: datetime
+
+
+class TariffConfigIn(BaseModel):
+    code: str = Field(min_length=2, max_length=40)
+    name: str = Field(min_length=2, max_length=80)
+    desc: str = Field(default="", max_length=240)
+    minima: float = Field(default=2.0, ge=0.5, le=200.0)
+    base_m: int = Field(default=1000, ge=0, le=50000)
+    km: float = Field(default=0.85, ge=0.1, le=50.0)
+    metro: float = Field(default=0.00085, ge=0.00005, le=0.5)
+    recargo_8pm: float = Field(default=15.0, ge=0.0, le=200.0)
+    recargo_11pm: float = Field(default=25.0, ge=0.0, le=200.0)
+    recargo_feriado: float = Field(default=20.0, ge=0.0, le=200.0)
+
+
+class ManualAlertIn(BaseModel):
+    trip_id: str
+    motivo_alerta: Literal["cambio_ruta", "cancelacion_carrera", "otros"] = "cambio_ruta"
+    observacion: Optional[str] = Field(default="", max_length=240)
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    reporter_id: Optional[str] = None

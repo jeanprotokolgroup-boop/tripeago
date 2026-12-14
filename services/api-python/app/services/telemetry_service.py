@@ -279,5 +279,104 @@ class TelemetryService:
             "distance_source": distance_source,
         }
 
+    async def record_manual_alert(
+        self,
+        trip_id: str,
+        motivo_alerta: str,
+        observacion: str = "",
+        lat: float | None = None,
+        lng: float | None = None,
+        reporter_id: str | None = None,
+        node_callback_url: str | None = None,
+    ) -> dict[str, Any]:
+        """Registra una alerta manual en ruta (Figma 6b) en trip_events y notifica a Node WSS."""
+        reason_labels = {
+            "cambio_ruta": "Cambio de ruta",
+            "cancelacion_carrera": "Cancelación de carrera",
+            "otros": "Otros",
+        }
+        event_type_map = {
+            "cambio_ruta": "route_deviation",
+            "cancelacion_carrera": "geofence_violation",
+            "otros": "route_deviation",
+        }
+        label = reason_labels.get(motivo_alerta, "Alerta en ruta")
+        event_type = event_type_map.get(motivo_alerta, "route_deviation")
+        clean_obs = (observacion or "").strip()
+        msg = f"Alerta en ruta ({label})" + (f": {clean_obs}" if clean_obs else " reportada por el pasajero.")
+
+        with db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, driver_id, origin_lat, origin_lng
+                    FROM trips
+                    WHERE id = %s
+                    LIMIT 1
+                    """,
+                    (trip_id,),
+                )
+                trip = cur.fetchone()
+                if not trip:
+                    raise HTTPException(status_code=404, detail="Viaje no encontrado para registrar alerta.")
+
+                use_lat = lat
+                use_lng = lng
+                if use_lat is None or use_lng is None:
+                    cur.execute(
+                        """
+                        SELECT lat, lng FROM telemetry_points
+                        WHERE trip_id = %s
+                        ORDER BY recorded_at DESC
+                        LIMIT 1
+                        """,
+                        (trip_id,),
+                    )
+                    last_pt = cur.fetchone()
+                    if last_pt:
+                        use_lat = float(last_pt["lat"])
+                        use_lng = float(last_pt["lng"])
+                    else:
+                        use_lat = float(trip["origin_lat"])
+                        use_lng = float(trip["origin_lng"])
+
+                metadata = {
+                    "source": "passenger_alert",
+                    "motivo": motivo_alerta,
+                    "motivo_label": label,
+                    "observacion": clean_obs,
+                    "reported_by": reporter_id,
+                }
+                cur.execute(
+                    """
+                    INSERT INTO trip_events
+                        (trip_id, driver_id, event_type, severity, message, lat, lng, metadata)
+                    VALUES (%s, %s, %s, 'high', %s, %s, %s, %s::jsonb)
+                    RETURNING id, trip_id, driver_id, event_type, severity, message, lat, lng, metadata, created_at
+                    """,
+                    (
+                        trip_id,
+                        str(trip["driver_id"]) if trip["driver_id"] else None,
+                        event_type,
+                        msg[:300],
+                        use_lat,
+                        use_lng,
+                        json.dumps(metadata),
+                    ),
+                )
+                row = dict(cur.fetchone())
+
+        await self._dispatch_alert_to_node(row, node_callback_url=node_callback_url)
+        return {
+            "id": str(row["id"]),
+            "trip_id": str(row["trip_id"]),
+            "event_type": row["event_type"],
+            "severity": row["severity"],
+            "message": row["message"],
+            "lat": row["lat"],
+            "lng": row["lng"],
+            "created_at": row["created_at"].isoformat(),
+        }
+
 
 telemetry_service = TelemetryService()

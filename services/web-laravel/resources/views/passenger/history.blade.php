@@ -191,12 +191,33 @@
             </div>
         </section>
 
-        <!-- Ayuda y soporte -->
-        <section class="bg-light-surface border border-light-outline-variant rounded-2xl shadow-xs overflow-hidden">
+        <!-- Ayuda, soporte y legal (Figma 8) -->
+        <section class="bg-light-surface border border-light-outline-variant rounded-2xl shadow-xs overflow-hidden divide-y divide-light-outline-variant">
             <a href="{{ route('passenger.dashboard') }}" class="px-5 py-3.5 flex items-center justify-between text-azul-caribe hover:bg-aqua-tint transition">
                 <div class="flex items-center gap-2.5">
                     <span class="material-symbols-outlined text-[22px]">help</span>
                     <span class="text-[13px] font-semibold">¿Necesitas ayuda? Soporte 24/7</span>
+                </div>
+                <span class="material-symbols-outlined text-[20px]">chevron_right</span>
+            </a>
+            <a href="{{ route('legal.terminos') }}" class="px-5 py-3 flex items-center justify-between text-azul-caribe hover:bg-aqua-tint transition">
+                <div class="flex items-center gap-2.5">
+                    <span class="material-symbols-outlined text-[20px]">gavel</span>
+                    <span class="text-[13px] font-semibold">Términos y Condiciones</span>
+                </div>
+                <span class="material-symbols-outlined text-[20px]">chevron_right</span>
+            </a>
+            <a href="{{ route('legal.privacidad') }}" class="px-5 py-3 flex items-center justify-between text-azul-caribe hover:bg-aqua-tint transition">
+                <div class="flex items-center gap-2.5">
+                    <span class="material-symbols-outlined text-[20px]">shield_lock</span>
+                    <span class="text-[13px] font-semibold">Política de Privacidad</span>
+                </div>
+                <span class="material-symbols-outlined text-[20px]">chevron_right</span>
+            </a>
+            <a href="{{ route('legal.aviso') }}" class="px-5 py-3 flex items-center justify-between text-azul-caribe hover:bg-aqua-tint transition">
+                <div class="flex items-center gap-2.5">
+                    <span class="material-symbols-outlined text-[20px]">balance</span>
+                    <span class="text-[13px] font-semibold">Aviso Legal</span>
                 </div>
                 <span class="material-symbols-outlined text-[20px]">chevron_right</span>
             </a>

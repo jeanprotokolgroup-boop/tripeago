@@ -99,8 +99,11 @@
                     </label>
 
                     <!-- Tu clave -->
-                    <label class="w-full flex flex-col gap-1.5">
-                        <span class="text-[13px] font-semibold text-azul-caribe">Tu clave</span>
+                    <div class="w-full flex flex-col gap-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="login-password" class="text-[13px] font-semibold text-azul-caribe">Tu clave</label>
+                            <a href="{{ route('password.forgot') }}" class="text-[11px] font-semibold text-rojo-cta hover:underline">¿Olvidaste tu clave?</a>
+                        </div>
                         <div class="relative flex items-center">
                             <span class="material-symbols-outlined absolute left-3.5 text-light-on-surface-variant text-[20px]">lock</span>
                             <input id="login-password" type="password" name="password" autocomplete="current-password" required value="TripeaGo2026!" placeholder="•••••••••••"
@@ -110,7 +113,7 @@
                                 <span id="eye-icon" class="material-symbols-outlined text-[20px]">visibility</span>
                             </button>
                         </div>
-                    </label>
+                    </div>
 
                     <!-- Selector rápido de rol demo (¿Cómo vas a rodar hoy?) -->
                     <div class="flex flex-col gap-1.5">
@@ -148,8 +151,13 @@
                 </div>
             </article>
 
-            <!-- Pie de seguridad + acceso al Centro de Demo -->
+            <!-- Pie de seguridad, enlaces legales y acceso al Centro de Demo -->
             <footer class="flex flex-col items-center justify-center gap-2 text-light-on-surface-variant text-[11px] font-semibold">
+                <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+                    <a href="{{ route('legal.terminos') }}" class="text-azul-caribe hover:underline">Términos y Condiciones</a>
+                    <a href="{{ route('legal.privacidad') }}" class="text-azul-caribe hover:underline">Política de Privacidad</a>
+                    <a href="{{ route('legal.aviso') }}" class="text-azul-caribe hover:underline">Aviso Legal</a>
+                </div>
                 <div class="flex items-center gap-1.5">
                     <span class="material-symbols-outlined text-[18px] text-azul-caribe">verified_user</span>
                     <span>Acceso seguro JWT • Hora de Caracas, papá</span>
