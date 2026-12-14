@@ -115,7 +115,17 @@ router.post('/trips/:id/complete', verifyJwt, requireRole('driver'), async (req,
   }
 });
 
-// CU-06: Cancelar viaje (bloqueado en in_progress -> 409)
+// Cambio de ruta / destino en viaje activo (requested, accepted o in_progress)
+router.patch('/trips/:id/route', verifyJwt, requireRole('passenger', 'admin'), async (req, res, next) => {
+  try {
+    const data = await tripService.updateTripRoute(req.user, req.rawJwt, req.params.id, req.body || {});
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// CU-06: Cancelar viaje activo (requested, accepted o in_progress)
 router.post('/trips/:id/cancel', verifyJwt, requireRole('passenger', 'admin'), async (req, res, next) => {
   try {
     const trip = await tripService.cancelTrip(req.user, req.params.id, req.body?.reason);

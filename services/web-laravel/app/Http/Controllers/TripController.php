@@ -130,7 +130,7 @@ class TripController
         ]);
     }
 
-    /** CU-06: Cancelar viaje (Node bloquea 409 si está in_progress) */
+    /** CU-06: Cancelar viaje activo (requested, accepted o in_progress) */
     public function cancel(Request $request, string $id): RedirectResponse
     {
         try {
@@ -147,6 +147,48 @@ class TripController
 
         return redirect()->route('passenger.trips.show', ['id' => $id])
             ->with('success', 'Carrerita cancelada correctamente.');
+    }
+
+    /** Cambiar ruta / destino de un viaje activo con recotización automática */
+    public function updateRoute(Request $request, string $id): RedirectResponse
+    {
+        $validated = $request->validate([
+            'destination_address' => ['required', 'string', 'max:255'],
+            'destination_lat' => ['required', 'numeric'],
+            'destination_lng' => ['required', 'numeric'],
+            'observacion' => ['nullable', 'string', 'max:240'],
+        ]);
+
+        try {
+            $resp = $this->clients->node()->patch("/api/trips/{$id}/route", [
+                'destination_address' => $validated['destination_address'],
+                'destination_lat' => (float) $validated['destination_lat'],
+                'destination_lng' => (float) $validated['destination_lng'],
+            ]);
+        } catch (\Throwable) {
+            return back()->withInput()->with('error', 'Timeout intentando cambiar la ruta del viaje.');
+        }
+
+        if (!$resp->successful()) {
+            return back()->withInput()->with('error', ServiceClients::extractError($resp, 'No se pudo cambiar la ruta.'));
+        }
+
+        try {
+            $obs = trim((string) ($validated['observacion'] ?? ''));
+            $this->clients->python()->post('/telemetry/alerts/manual', [
+                'trip_id' => $id,
+                'motivo_alerta' => 'cambio_ruta',
+                'observacion' => $obs !== '' ? $obs : ('Nuevo destino: ' . $validated['destination_address']),
+                'lat' => (float) $validated['destination_lat'],
+                'lng' => (float) $validated['destination_lng'],
+                'reporter_id' => session('user.id'),
+            ]);
+        } catch (\Throwable) {
+            // No bloquear cambio de ruta si Python tarda en registrar la alerta informativa
+        }
+
+        return redirect()->route('passenger.trips.show', ['id' => $id])
+            ->with('success', '¡Ruta actualizada! Nuevo destino: ' . $validated['destination_address']);
     }
 
     /** CU-07: Calificar conductor (1–5) */
@@ -212,7 +254,7 @@ class TripController
         ]);
     }
 
-    /** Registra alerta manual en Python (/telemetry/alerts/manual) y la despacha a Central Admin */
+    /** Registra alerta manual y ejecuta acción real (cancelación o cambio de ruta) */
     public function submitAlert(Request $request, string $id): RedirectResponse
     {
         $validated = $request->validate([
@@ -220,13 +262,83 @@ class TripController
             'observacion' => ['nullable', 'string', 'max:240'],
             'lat' => ['nullable', 'numeric'],
             'lng' => ['nullable', 'numeric'],
+            'destination_address' => ['nullable', 'string', 'max:255'],
+            'destination_lat' => ['nullable', 'numeric'],
+            'destination_lng' => ['nullable', 'numeric'],
         ]);
+
+        $motivo = $validated['motivo_alerta'];
+        $obs = trim((string) ($validated['observacion'] ?? ''));
+
+        if ($motivo === 'cancelacion_carrera') {
+            try {
+                $this->clients->python()->post('/telemetry/alerts/manual', [
+                    'trip_id' => $id,
+                    'motivo_alerta' => 'cancelacion_carrera',
+                    'observacion' => $obs !== '' ? $obs : 'Cancelación solicitada por el pasajero',
+                    'lat' => isset($validated['lat']) ? (float) $validated['lat'] : null,
+                    'lng' => isset($validated['lng']) ? (float) $validated['lng'] : null,
+                    'reporter_id' => session('user.id'),
+                ]);
+            } catch (\Throwable) {
+            }
+
+            try {
+                $cancelResp = $this->clients->node()->post("/api/trips/{$id}/cancel", [
+                    'reason' => $obs !== '' ? $obs : 'Cancelación solicitada desde Alerta en Ruta',
+                ]);
+            } catch (\Throwable) {
+                return back()->withInput()->with('error', 'Timeout intentando cancelar la carrerita.');
+            }
+
+            if (!$cancelResp->successful()) {
+                return back()->withInput()->with('error', ServiceClients::extractError($cancelResp, 'No se pudo cancelar la carrerita.'));
+            }
+
+            return redirect()->route('passenger.trips.show', ['id' => $id])
+                ->with('success', 'Carrerita cancelada y alerta registrada en Central Admin.');
+        }
+
+        if (
+            $motivo === 'cambio_ruta'
+            && !empty($validated['destination_address'])
+            && isset($validated['destination_lat'], $validated['destination_lng'])
+        ) {
+            try {
+                $routeResp = $this->clients->node()->patch("/api/trips/{$id}/route", [
+                    'destination_address' => $validated['destination_address'],
+                    'destination_lat' => (float) $validated['destination_lat'],
+                    'destination_lng' => (float) $validated['destination_lng'],
+                ]);
+            } catch (\Throwable) {
+                return back()->withInput()->with('error', 'Timeout intentando actualizar la ruta.');
+            }
+
+            if (!$routeResp->successful()) {
+                return back()->withInput()->with('error', ServiceClients::extractError($routeResp, 'No se pudo cambiar la ruta.'));
+            }
+
+            try {
+                $this->clients->python()->post('/telemetry/alerts/manual', [
+                    'trip_id' => $id,
+                    'motivo_alerta' => 'cambio_ruta',
+                    'observacion' => $obs !== '' ? $obs : ('Nuevo destino: ' . $validated['destination_address']),
+                    'lat' => (float) $validated['destination_lat'],
+                    'lng' => (float) $validated['destination_lng'],
+                    'reporter_id' => session('user.id'),
+                ]);
+            } catch (\Throwable) {
+            }
+
+            return redirect()->route('passenger.trips.show', ['id' => $id])
+                ->with('success', '¡Ruta cambiada correctamente! Se notificó al chofer y a Central Admin.');
+        }
 
         try {
             $resp = $this->clients->python()->post('/telemetry/alerts/manual', [
                 'trip_id' => $id,
-                'motivo_alerta' => $validated['motivo_alerta'],
-                'observacion' => $validated['observacion'] ?? '',
+                'motivo_alerta' => $motivo,
+                'observacion' => $obs,
                 'lat' => isset($validated['lat']) ? (float) $validated['lat'] : null,
                 'lng' => isset($validated['lng']) ? (float) $validated['lng'] : null,
                 'reporter_id' => session('user.id'),
@@ -244,8 +356,8 @@ class TripController
             'cancelacion_carrera' => 'Cancelación de carrera',
             'otros' => 'Otros',
         ];
-        $motivo = $labels[$validated['motivo_alerta']] ?? 'Alerta';
+        $label = $labels[$motivo] ?? 'Alerta';
 
-        return back()->with('success', "Alerta registrada ({$motivo}). Monitoreo en vivo activado en Central Admin.");
+        return back()->with('success', "Alerta registrada ({$label}). Monitoreo en vivo activado en Central Admin.");
     }
 }

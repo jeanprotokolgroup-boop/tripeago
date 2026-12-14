@@ -57,6 +57,7 @@ Route::middleware(['jwt'])->group(function () {
         Route::post('/trips', [TripController::class, 'store'])->name('trips.store');
         Route::get('/trips/{id}', [TripController::class, 'show'])->name('trips.show');
         Route::post('/trips/{id}/cancel', [TripController::class, 'cancel'])->name('trips.cancel');
+        Route::patch('/trips/{id}/route', [TripController::class, 'updateRoute'])->name('trips.route.update');
         Route::post('/trips/{id}/rating', [TripController::class, 'rate'])->name('trips.rate');
         Route::get('/trips/{id}/alerta', [TripController::class, 'showAlert'])->name('trips.alert');
         Route::post('/trips/{id}/alerta', [TripController::class, 'submitAlert'])->name('trips.alert.submit');

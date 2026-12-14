@@ -12,18 +12,12 @@ export function bindTripRealtimeEmitter(emitter) {
 const ALLOWED_TRANSITIONS = {
   requested: ['accepted', 'cancelled'],
   accepted: ['in_progress', 'cancelled'],
-  in_progress: ['completed'], // SIN cancelación en in_progress en el MVP
+  in_progress: ['completed', 'cancelled'],
   completed: [],
   cancelled: [],
 };
 
 function assertTransition(currentStatus, nextStatus) {
-  if (currentStatus === 'in_progress' && nextStatus === 'cancelled') {
-    const err = new Error('No se permite cancelar un viaje que ya está en curso (regla MVP).');
-    err.status = 409;
-    err.code = 'CANCEL_NOT_ALLOWED_IN_PROGRESS';
-    throw err;
-  }
   const allowed = ALLOWED_TRANSITIONS[currentStatus] || [];
   if (!allowed.includes(nextStatus)) {
     const err = new Error(`Transición de estado inválida: ${currentStatus} -> ${nextStatus}`);
@@ -360,7 +354,105 @@ export const tripService = {
   },
 
   /**
-   * CU-06: Cancelar viaje (solo requested o accepted; prohibido en in_progress)
+   * Cambio de ruta / destino en viaje activo (requested, accepted o in_progress)
+   * Recotiza en Python y notifica por WSS al pasajero, chofer y Central Admin.
+   */
+  async updateTripRoute(user, bearerToken, tripId, body = {}) {
+    const {
+      destination_address,
+      destination_lat,
+      destination_lng,
+    } = body;
+
+    if (!destination_address || destination_lat === undefined || destination_lng === undefined) {
+      const err = new Error('destination_address, destination_lat y destination_lng son obligatorios');
+      err.status = 422;
+      throw err;
+    }
+
+    const cleanAddr = String(destination_address).trim();
+    const dLat = Number(destination_lat);
+    const dLng = Number(destination_lng);
+    assertVenezuelaCoordinates(dLat, dLng, 'coordenadas de nuevo destino');
+
+    const existing = await withTransaction(async (client) => {
+      const tripRes = await client.query(`SELECT * FROM trips WHERE id = $1`, [tripId]);
+      if (tripRes.rows.length === 0) {
+        const err = new Error('Viaje no encontrado');
+        err.status = 404;
+        throw err;
+      }
+      const row = tripRes.rows[0];
+      const isOwner = row.passenger_id === user.id || user.role === 'admin';
+      if (!isOwner) {
+        const err = new Error('Solo el pasajero del viaje o un administrador puede cambiar la ruta.');
+        err.status = 403;
+        throw err;
+      }
+      if (!['requested', 'accepted', 'in_progress'].includes(row.status)) {
+        const err = new Error('Solo se puede cambiar la ruta de un viaje activo.');
+        err.status = 409;
+        err.code = 'INVALID_STATE_FOR_ROUTE_CHANGE';
+        throw err;
+      }
+      return row;
+    });
+
+    const quote = await pythonClient.quoteFare(
+      {
+        origin_lat: Number(existing.origin_lat),
+        origin_lng: Number(existing.origin_lng),
+        destination_lat: dLat,
+        destination_lng: dLng,
+        origin_address: existing.origin_address,
+        destination_address: cleanAddr,
+        vehicle_category: existing.vehicle_category || 'standard',
+      },
+      bearerToken
+    );
+
+    const updatedTrip = await withTransaction(async (client) => {
+      const upd = await client.query(
+        `UPDATE trips
+         SET destination_address = $1,
+             destination_lat = $2,
+             destination_lng = $3,
+             estimated_distance_km = $4,
+             estimated_duration_min = $5,
+             estimated_fare_usd = $6,
+             estimated_fare_ves = $7,
+             exchange_rate_bcv = $8,
+             updated_at = NOW()
+         WHERE id = $9 AND status IN ('requested', 'accepted', 'in_progress')
+         RETURNING *`,
+        [
+          cleanAddr.slice(0, 255),
+          dLat,
+          dLng,
+          Number(quote.distance_km || existing.estimated_distance_km || 0),
+          Number(quote.duration_min || existing.estimated_duration_min || 5),
+          Number(quote.estimated_fare_usd || existing.estimated_fare_usd || 2.5),
+          Number(quote.estimated_fare_ves || existing.estimated_fare_ves || 117.5),
+          Number(quote.exchange_rate_bcv || existing.exchange_rate_bcv || 47.0),
+          tripId,
+        ]
+      );
+      if (upd.rows.length === 0) {
+        const err = new Error('Solo se puede cambiar la ruta de un viaje activo.');
+        err.status = 409;
+        throw err;
+      }
+      return upd.rows[0];
+    });
+
+    if (realtimeEmitter) {
+      realtimeEmitter.emitTripStatus(updatedTrip);
+    }
+    return { trip: updatedTrip, quote };
+  },
+
+  /**
+   * CU-06: Cancelar viaje activo (requested, accepted o in_progress)
    */
   async cancelTrip(user, tripId, reason = '') {
     const trip = await withTransaction(async (client) => {

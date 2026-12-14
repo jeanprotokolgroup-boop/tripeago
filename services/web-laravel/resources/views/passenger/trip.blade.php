@@ -285,7 +285,7 @@
 
                     <div class="flex items-center gap-2 p-3 rounded-xl bg-aqua-tint/60 border border-light-outline-variant text-xs text-light-on-surface-variant">
                         <span class="material-symbols-outlined text-[18px] text-aqua-deep shrink-0">verified_user</span>
-                        <span>Ruta monitoreada en tiempo real • Sin cancelación en curso (regla MVP)</span>
+                        <span>Ruta monitoreada en tiempo real • Puedes cambiar ruta o cancelar cuando necesites</span>
                     </div>
 
                     <!-- Mini ficha del conductor -->
@@ -341,15 +341,63 @@
                 </div>
             @endif
 
-            @if (in_array($status, ['requested', 'accepted'], true))
-                <form method="POST" action="{{ route('passenger.trips.cancel', ['id' => $trip['id']]) }}" class="flex flex-col gap-2 pt-3 border-t border-light-outline-variant">
-                    @csrf
-                    <input type="text" name="reason" placeholder="Motivo (opcional)"
-                           class="w-full rounded-xl bg-light-surface-ivory border border-light-outline-variant px-3 py-2 text-xs">
-                    <button type="submit" class="w-full py-3 px-5 rounded-full bg-light-surface border border-light-outline-variant text-error font-semibold text-sm hover:bg-amarillo-soft cursor-pointer">
-                        Echar pa' atrás (Cancelar viaje)
+            @if (in_array($status, ['requested', 'accepted', 'in_progress'], true))
+                <div class="flex flex-col gap-3 pt-3 border-t border-light-outline-variant">
+                    <button type="button" onclick="toggleRouteChangePanel()"
+                            class="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-aqua-tint border border-aqua-splash text-azul-caribe font-semibold text-sm hover:bg-aqua-soft transition cursor-pointer">
+                        <span class="material-symbols-outlined text-[18px]">alt_route</span>
+                        <span>Cambiar destino / ruta</span>
                     </button>
-                </form>
+
+                    <form id="route-change-panel" method="POST" action="{{ route('passenger.trips.route.update', ['id' => $trip['id']]) }}"
+                          class="hidden relative flex flex-col gap-2.5 p-3.5 rounded-2xl bg-aqua-tint/70 border border-aqua-splash">
+                        @csrf
+                        @method('PATCH')
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-azul-caribe">Nuevo destino de la carrerita</span>
+                            <button type="button" id="trip-pick-dest-btn" onclick="enableTripMapDestPick()"
+                                    class="inline-flex items-center gap-1 text-[11px] font-bold text-rojo-cta bg-white px-2.5 py-1 rounded-full border border-aqua-splash hover:bg-aqua-soft cursor-pointer">
+                                <span class="material-symbols-outlined text-[14px]">pin_drop</span>
+                                <span>Marcar en mapa</span>
+                            </button>
+                        </div>
+
+                        <div class="relative">
+                            <input id="new_destination_address" name="destination_address" type="text" required autocomplete="off"
+                                   value="{{ old('destination_address', $trip['destination_address']) }}"
+                                   placeholder="Escribe calle, sector o lugar en Puerto Ordaz..."
+                                   class="w-full rounded-xl bg-white border border-aqua-splash px-3 py-2 text-xs font-medium text-light-on-surface focus:border-azul-caribe focus:outline-none">
+                            <div id="trip-dest-suggestions" class="hidden absolute left-0 right-0 top-[38px] z-50 rounded-xl bg-light-surface border border-aqua-splash shadow-xl max-h-48 overflow-y-auto divide-y divide-light-outline-variant"></div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <input id="new_destination_lat" name="destination_lat" type="number" step="0.000001" required
+                                   value="{{ old('destination_lat', $trip['destination_lat']) }}"
+                                   class="rounded-lg bg-white/90 border border-aqua-splash/70 px-2.5 py-1 text-[11px] tabular-nums">
+                            <input id="new_destination_lng" name="destination_lng" type="number" step="0.000001" required
+                                   value="{{ old('destination_lng', $trip['destination_lng']) }}"
+                                   class="rounded-lg bg-white/90 border border-aqua-splash/70 px-2.5 py-1 text-[11px] tabular-nums">
+                        </div>
+
+                        <p id="trip-map-pick-hint" class="hidden text-[11px] font-semibold text-aqua-deep">
+                            Haz clic en cualquier punto del mapa para fijar el nuevo destino.
+                        </p>
+
+                        <button type="submit"
+                                class="w-full py-2.5 px-4 rounded-full bg-azul-caribe text-blanco font-semibold text-xs hover:bg-aqua-deep transition cursor-pointer">
+                            Guardar nueva ruta y recotizar
+                        </button>
+                    </form>
+
+                    <form method="POST" action="{{ route('passenger.trips.cancel', ['id' => $trip['id']]) }}" class="flex flex-col gap-2">
+                        @csrf
+                        <input type="text" name="reason" placeholder="Motivo de cancelación (opcional)"
+                               class="w-full rounded-xl bg-light-surface-ivory border border-light-outline-variant px-3 py-2 text-xs">
+                        <button type="submit" class="w-full py-3 px-5 rounded-full bg-light-surface border border-light-outline-variant text-error font-semibold text-sm hover:bg-amarillo-soft cursor-pointer">
+                            Echar pa' atrás (Cancelar viaje)
+                        </button>
+                    </form>
+                </div>
             @elseif ($status === 'cancelled')
                 <a href="{{ route('passenger.dashboard') }}" class="w-full text-center py-3.5 rounded-full bg-rojo-cta text-blanco font-semibold text-sm hover:bg-rojo-gotrip">
                     Pedir otra carrerita
@@ -513,7 +561,124 @@ if (document.getElementById('trip-live-map')) {
             if (pt.trip_id === trip.id) updateDriverMarker(pt.lat, pt.lng, pt.speed_kmh);
         });
         socket.on('trip:status', (updated) => {
-            if (updated.id === trip.id && updated.status !== trip.status) window.location.reload();
+            if (updated.id === trip.id && (updated.status !== trip.status || updated.destination_address !== trip.destination_address)) {
+                window.location.reload();
+            }
+        });
+    }
+
+    const SEARCH_URL = "{{ route('passenger.places.search') }}";
+    const REVERSE_URL = "{{ route('passenger.places.reverse') }}";
+    const QUICK_PLACES = [
+        { label: "C.C. Orinokia Mall, Alta Vista, Puerto Ordaz", lat: 8.2974, lng: -62.7421 },
+        { label: "C.C. Alta Vista I y II, Puerto Ordaz", lat: 8.2953, lng: -62.7418 },
+        { label: "Paseo Caroní, Unare II, Puerto Ordaz", lat: 8.2795, lng: -62.7712 },
+        { label: "Aeropuerto Manuel Carlos Piar, Puerto Ordaz", lat: 8.2885, lng: -62.7604 },
+        { label: "Los Olivos / Av. Atlántico, Puerto Ordaz", lat: 8.2852, lng: -62.7524 },
+        { label: "Villa Colombia, Puerto Ordaz", lat: 8.2896, lng: -62.7495 },
+        { label: "Castillito, Av. Principal, Puerto Ordaz", lat: 8.3135, lng: -62.7128 },
+        { label: "San Félix Centro / Plaza Bolívar, Ciudad Guayana", lat: 8.3746, lng: -62.6486 }
+    ];
+
+    let pickingTripDest = false;
+    let previewDestMarker = null;
+
+    window.toggleRouteChangePanel = function () {
+        const panel = document.getElementById('route-change-panel');
+        if (panel) panel.classList.toggle('hidden');
+    };
+
+    window.enableTripMapDestPick = function () {
+        pickingTripDest = !pickingTripDest;
+        const hint = document.getElementById('trip-map-pick-hint');
+        const btn = document.getElementById('trip-pick-dest-btn');
+        if (hint) hint.classList.toggle('hidden', !pickingTripDest);
+        if (btn) btn.classList.toggle('bg-amarillo-soft', pickingTripDest);
+        map.getContainer().style.cursor = pickingTripDest ? 'crosshair' : '';
+    };
+
+    function setNewTripDestination(label, lat, lng) {
+        const addrEl = document.getElementById('new_destination_address');
+        const latEl = document.getElementById('new_destination_lat');
+        const lngEl = document.getElementById('new_destination_lng');
+        if (addrEl) addrEl.value = label;
+        if (latEl) latEl.value = Number(lat).toFixed(6);
+        if (lngEl) lngEl.value = Number(lng).toFixed(6);
+        if (!previewDestMarker) {
+            previewDestMarker = L.circleMarker([lat, lng], { radius: 10, color: '#FFFFFF', weight: 3, fillColor: '#14696C', fillOpacity: 1 }).addTo(map);
+        } else {
+            previewDestMarker.setLatLng([lat, lng]);
+        }
+        previewDestMarker.bindPopup(`Nuevo destino: ${label}`).openPopup();
+    }
+
+    map.on('click', async function (e) {
+        if (!pickingTripDest) return;
+        const lat = e.latlng.lat;
+        const lng = e.latlng.lng;
+        setNewTripDestination(`${lat.toFixed(4)}, ${lng.toFixed(4)}`, lat, lng);
+        try {
+            const r = await fetch(`${REVERSE_URL}?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`, { headers: { 'Accept': 'application/json' } });
+            if (r.ok) {
+                const d = await r.json();
+                if (d.label) setNewTripDestination(d.label, lat, lng);
+            }
+        } catch {}
+        pickingTripDest = false;
+        map.getContainer().style.cursor = '';
+        const hint = document.getElementById('trip-map-pick-hint');
+        if (hint) hint.classList.add('hidden');
+    });
+
+    const newDestInput = document.getElementById('new_destination_address');
+    const newDestSug = document.getElementById('trip-dest-suggestions');
+    let destTimer = null;
+
+    function renderTripSuggestions(items) {
+        if (!newDestSug) return;
+        if (!items || !items.length) {
+            newDestSug.classList.add('hidden');
+            newDestSug.innerHTML = '';
+            return;
+        }
+        newDestSug.innerHTML = '';
+        items.forEach(item => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w-full text-left px-3 py-2 text-xs hover:bg-aqua-tint text-azul-caribe font-medium cursor-pointer block';
+            btn.textContent = item.label;
+            btn.onclick = () => {
+                setNewTripDestination(item.label, item.lat, item.lng);
+                newDestSug.classList.add('hidden');
+            };
+            newDestSug.appendChild(btn);
+        });
+        newDestSug.classList.remove('hidden');
+    }
+
+    if (newDestInput && newDestSug) {
+        newDestInput.addEventListener('input', () => {
+            const q = newDestInput.value.trim();
+            if (q.length < 2) { renderTripSuggestions([]); return; }
+            const normQ = q.toLowerCase();
+            const localMatches = QUICK_PLACES.filter(p => p.label.toLowerCase().includes(normQ));
+            if (localMatches.length) renderTripSuggestions(localMatches);
+            clearTimeout(destTimer);
+            destTimer = setTimeout(async () => {
+                try {
+                    const r = await fetch(`${SEARCH_URL}?q=${encodeURIComponent(q)}&limit=5`, { headers: { 'Accept': 'application/json' } });
+                    if (r.ok) {
+                        const d = await r.json();
+                        const merged = [...localMatches, ...(d.results || [])].slice(0, 6);
+                        renderTripSuggestions(merged);
+                    }
+                } catch {}
+            }, 250);
+        });
+        document.addEventListener('click', (ev) => {
+            if (!newDestSug.contains(ev.target) && ev.target !== newDestInput) {
+                newDestSug.classList.add('hidden');
+            }
         });
     }
 }

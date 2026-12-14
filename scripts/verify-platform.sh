@@ -45,9 +45,10 @@ echo "[OK] CU-03 Viaje creado: ${TRIP_ID}"
 curl -fsS -X POST "${NODE_URL}/api/trips/${TRIP_ID}/accept" -H "Authorization: Bearer ${DRV_JWT}" | jq '{status: .trip.status}'
 curl -fsS -X POST "${NODE_URL}/api/trips/${TRIP_ID}/start" -H "Authorization: Bearer ${DRV_JWT}" | jq '{status: .trip.status}'
 
-CANCEL_INPROG_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${NODE_URL}/api/trips/${TRIP_ID}/cancel" \
-  -H "Authorization: Bearer ${PASS_JWT}" -H 'Content-Type: application/json' -d '{"reason":"prueba"}')"
-[[ "${CANCEL_INPROG_CODE}" == "409" ]] && echo "[OK] CU-06 Cancelación en in_progress bloqueada con HTTP 409." || exit 1
+ROUTE_CHANGE_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X PATCH "${NODE_URL}/api/trips/${TRIP_ID}/route" \
+  -H "Authorization: Bearer ${PASS_JWT}" -H 'Content-Type: application/json' \
+  -d '{"destination_address":"Plaza Francia Altamira","destination_lat":10.4961,"destination_lng":-66.8489}')"
+[[ "${ROUTE_CHANGE_CODE}" == "200" ]] && echo "[OK] Cambio de ruta en in_progress permitido con HTTP 200." || exit 1
 
 echo "=== 5. CU-13/17: Punto GPS con exceso de velocidad -> alerta en Python -> Node ==="
 curl -fsS -X POST "${PYTHON_URL}/telemetry/points" \
