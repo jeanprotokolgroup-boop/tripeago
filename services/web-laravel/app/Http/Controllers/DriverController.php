@@ -150,7 +150,18 @@ class DriverController
         }
 
         session(['vehicle' => $resp->json('vehicle')]);
-        return back()->with('success', '¡Tu nave quedó registrada!');
+        if ($resp->json('driver_profile')) {
+            session(['driver_profile' => $resp->json('driver_profile')]);
+        }
+
+        if ($resp->json('suspended_for_approval')) {
+            return back()->with(
+                'warning_suspension',
+                'Actualizaste tu tipo de vehículo o datos clave. Tu estatus quedó suspendido temporalmente (Pendiente) hasta la aprobación documental del Administrador. Se envió una alerta a Central Admin.'
+            );
+        }
+
+        return back()->with('success', '¡Datos de tu nave actualizados!');
     }
 
     /** CU-10: Cambiar disponibilidad En el ruedo / Desconectado */

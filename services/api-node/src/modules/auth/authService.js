@@ -4,6 +4,12 @@ import { env } from '../../config/env.js';
 import { withTransaction } from '../../db/pool.js';
 import { redisStore } from '../../store/redisStore.js';
 
+let authRealtimeEmitter = null;
+
+export function bindAuthRealtimeEmitter(emitter) {
+  authRealtimeEmitter = emitter;
+}
+
 const BASE_ZONE_ANCHORS = [
   { lat: 8.2974, lng: -62.7421, zone_label: 'C.C. Orinokia Mall, Alta Vista' },
   { lat: 8.2948, lng: -62.7359, zone_label: 'C.C. Alta Vista II, Puerto Ordaz' },
@@ -307,7 +313,9 @@ export const authService = {
   },
 
   /**
-   * CU-09: Registrar o actualizar vehículo del conductor (placa única)
+   * CU-09: Registrar o actualizar vehículo del conductor (placa única).
+   * Si cambia el tipo de vehículo (category) o datos críticos (placa/marca/modelo),
+   * suspende automáticamente el estatus del conductor a 'pending' y alerta a Central Admin.
    */
   async upsertDriverVehicle(userId, { plate, brand, model, year, color, category = 'standard', seats = 4 }) {
     if (!plate || !brand || !model || !year || !color) {
@@ -316,10 +324,18 @@ export const authService = {
       throw err;
     }
     const normalizedPlate = plate.trim().toUpperCase();
+    const cleanBrand = brand.trim();
+    const cleanModel = model.trim();
+    const cleanColor = color.trim();
 
-    return withTransaction(async (client) => {
+    const result = await withTransaction(async (client) => {
       const dpRes = await client.query(
-        `SELECT id FROM driver_profiles WHERE user_id = $1`,
+        `SELECT dp.id, dp.user_id, dp.license_number, dp.approval_status, dp.is_online,
+                dp.rating_avg, dp.rating_count, u.full_name, u.email
+         FROM driver_profiles dp
+         JOIN users u ON u.id = dp.user_id
+         WHERE dp.user_id = $1
+         FOR UPDATE OF dp`,
         [userId]
       );
       if (dpRes.rows.length === 0) {
@@ -327,32 +343,106 @@ export const authService = {
         err.status = 404;
         throw err;
       }
-      const driverProfileId = dpRes.rows[0].id;
+      const dp = dpRes.rows[0];
+      const driverProfileId = dp.id;
+
+      const activeTripRes = await client.query(
+        `SELECT id FROM trips WHERE driver_id = $1 AND status IN ('accepted', 'in_progress') LIMIT 1`,
+        [userId]
+      );
+      if (activeTripRes.rows.length > 0) {
+        const err = new Error('No puedes cambiar el tipo de vehículo mientras tienes una carrerita activa.');
+        err.status = 409;
+        throw err;
+      }
 
       const existingRes = await client.query(
-        `SELECT id FROM vehicles WHERE driver_profile_id = $1 ORDER BY created_at DESC LIMIT 1`,
+        `SELECT * FROM vehicles WHERE driver_profile_id = $1 ORDER BY created_at DESC LIMIT 1`,
         [driverProfileId]
       );
+      const existing = existingRes.rows[0] || null;
+      const previousCategory = existing?.category || null;
+      const requiresApproval = !existing
+        || existing.category !== category
+        || existing.plate !== normalizedPlate
+        || existing.brand !== cleanBrand
+        || existing.model !== cleanModel;
 
-      if (existingRes.rows.length > 0) {
+      let vehicle;
+      if (existing) {
         const upd = await client.query(
           `UPDATE vehicles
            SET plate = $1, brand = $2, model = $3, year = $4, color = $5, category = $6, seats = $7, is_active = TRUE
            WHERE id = $8
            RETURNING *`,
-          [normalizedPlate, brand.trim(), model.trim(), Number(year), color.trim(), category, Number(seats), existingRes.rows[0].id]
+          [normalizedPlate, cleanBrand, cleanModel, Number(year), cleanColor, category, Number(seats), existing.id]
         );
-        return upd.rows[0];
+        vehicle = upd.rows[0];
+      } else {
+        const ins = await client.query(
+          `INSERT INTO vehicles (driver_profile_id, plate, brand, model, year, color, category, seats)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING *`,
+          [driverProfileId, normalizedPlate, cleanBrand, cleanModel, Number(year), cleanColor, category, Number(seats)]
+        );
+        vehicle = ins.rows[0];
       }
 
-      const ins = await client.query(
-        `INSERT INTO vehicles (driver_profile_id, plate, brand, model, year, color, category, seats)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING *`,
-        [driverProfileId, normalizedPlate, brand.trim(), model.trim(), Number(year), color.trim(), category, Number(seats)]
-      );
-      return ins.rows[0];
+      let updatedProfile = {
+        id: dp.id,
+        user_id: dp.user_id,
+        license_number: dp.license_number,
+        approval_status: dp.approval_status,
+        is_online: dp.is_online,
+        rating_avg: dp.rating_avg,
+        rating_count: dp.rating_count,
+      };
+
+      if (requiresApproval) {
+        const dpUpd = await client.query(
+          `UPDATE driver_profiles
+           SET approval_status = 'pending',
+               is_online = FALSE,
+               approved_by = NULL,
+               approved_at = NULL,
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING id, user_id, license_number, approval_status, is_online, rating_avg, rating_count, updated_at`,
+          [driverProfileId]
+        );
+        updatedProfile = dpUpd.rows[0];
+      }
+
+      return {
+        vehicle,
+        driver_profile: updatedProfile,
+        suspended_for_approval: requiresApproval,
+        previous_category: previousCategory,
+        driver_name: dp.full_name,
+        license_number: dp.license_number,
+      };
     });
+
+    if (result.suspended_for_approval && authRealtimeEmitter) {
+      authRealtimeEmitter.emitDriverAvailability?.({
+        driver_id: userId,
+        is_online: false,
+      });
+      authRealtimeEmitter.emitDriverVehicleApprovalAlert?.({
+        driver_id: userId,
+        driver_name: result.driver_name,
+        license_number: result.license_number,
+        previous_category: result.previous_category,
+        category,
+        plate: normalizedPlate,
+        brand: cleanBrand,
+        model: cleanModel,
+        year: Number(year),
+        color: cleanColor,
+      });
+    }
+
+    return result;
   },
 
   /**

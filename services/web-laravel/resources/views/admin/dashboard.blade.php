@@ -30,6 +30,30 @@
         </div>
     </div>
 
+    @if ($pendingDrivers->count() > 0)
+        <div id="admin-pending-doc-banner" class="p-4 rounded-2xl bg-amarillo-soft border-2 border-amarillo-sol shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-start gap-3 min-w-0">
+                <span class="w-10 h-10 rounded-full bg-amarillo-sol text-on-warning flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[22px]">assignment_late</span>
+                </span>
+                <div class="min-w-0">
+                    <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Alerta de Documentación y Actualización por Aprobar</p>
+                    <p class="text-xs text-light-on-surface">
+                        Tienes <strong>{{ $pendingDrivers->count() }}</strong> conductor(es) con vehículo o actualización pendiente de revisión para habilitar su estatus.
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <a href="#conductores" class="px-3.5 py-1.5 rounded-full bg-light-surface border border-amarillo-sol text-azul-caribe text-xs font-bold hover:bg-aqua-tint">
+                    Ver aquí abajo
+                </a>
+                <a href="{{ route('admin.conductores') }}" class="px-3.5 py-1.5 rounded-full bg-rojo-cta hover:bg-rojo-gotrip text-blanco text-xs font-bold">
+                    Ir a Conductores →
+                </a>
+            </div>
+        </div>
+    @endif
+
     <!-- Tarjetas KPI fieles a Figma 10 -->
     <section class="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
         <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-2">
@@ -142,10 +166,26 @@
         <article id="alertas" class="scroll-mt-24 bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col gap-3">
             <header class="flex items-center justify-between">
                 <h2 class="font-title font-bold text-base text-azul-caribe">Alertas recientes (trip_events)</h2>
-                <span class="text-xs font-bold text-error tabular-nums"><span id="admin-alert-counter">{{ count($alerts) }}</span> registradas</span>
+                <span class="text-xs font-bold text-error tabular-nums"><span id="admin-alert-counter">{{ count($alerts) + $pendingDrivers->count() }}</span> registradas</span>
             </header>
 
             <div id="admin-alerts-feed" class="flex flex-col gap-2.5 max-h-[340px] overflow-y-auto">
+                @foreach ($pendingDrivers as $pd)
+                    <div class="p-3.5 rounded-xl bg-amarillo-soft border border-amarillo-sol flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="text-[13px] font-bold text-on-warning truncate">
+                                Documentación / Actualización • {{ $pd['full_name'] }}
+                            </p>
+                            <p class="text-xs text-light-on-surface">
+                                Lic. {{ $pd['license_number'] }} • {{ $pd['plate'] ? "{$pd['brand']} {$pd['model']} ({$pd['plate']} - {$pd['category']})" : 'Sin vehículo' }}
+                            </p>
+                        </div>
+                        <a href="{{ route('admin.conductores') }}" class="px-2.5 py-1 rounded-full bg-amarillo-sol text-on-warning text-[11px] font-bold whitespace-nowrap shrink-0 hover:opacity-90">
+                            DOC / APROBAR
+                        </a>
+                    </div>
+                @endforeach
+
                 @forelse ($alerts as $al)
                     <div class="p-3.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant flex items-center justify-between gap-3">
                         <div class="min-w-0">
@@ -159,7 +199,9 @@
                         </span>
                     </div>
                 @empty
-                    <p id="empty-alerts" class="text-xs text-light-on-surface-variant text-center py-6">Sin alertas registradas todavía.</p>
+                    @if ($pendingDrivers->isEmpty())
+                        <p id="empty-alerts" class="text-xs text-light-on-surface-variant text-center py-6">Sin alertas registradas todavía.</p>
+                    @endif
                 @endforelse
             </div>
         </article>
@@ -508,22 +550,42 @@ if (socketToken && typeof io !== 'undefined') {
     });
 
     let adminToastTimer = null;
-    function showAdminToast(isArrival, title, body) {
+    function showAdminToast(variant, title, body, linkHref = null) {
         const toast = document.getElementById('admin-live-toast');
         if (!toast) return;
-        toast.className = `fixed top-20 right-4 z-[600] max-w-sm bg-light-surface rounded-2xl p-4 shadow-xl border-2 flex items-start gap-3 ${isArrival ? 'border-success' : 'border-rojo-gotrip'}`;
+        const borderCls = variant === 'arrival'
+            ? 'border-success'
+            : (variant === 'doc_review' ? 'border-amarillo-sol' : 'border-rojo-gotrip');
+        const iconBgCls = variant === 'arrival'
+            ? 'bg-success text-blanco'
+            : (variant === 'doc_review' ? 'bg-amarillo-sol text-on-warning' : 'bg-rojo-cta text-blanco');
+        const titleCls = variant === 'arrival'
+            ? 'text-success'
+            : (variant === 'doc_review' ? 'text-on-warning' : 'text-error');
+        const iconName = variant === 'arrival'
+            ? 'flag'
+            : (variant === 'doc_review' ? 'assignment_late' : 'warning');
+
+        toast.className = `fixed top-20 right-4 z-[600] max-w-sm bg-light-surface rounded-2xl p-4 shadow-xl border-2 flex items-start gap-3 ${borderCls}`;
         toast.innerHTML = `
-            <span class="w-10 h-10 rounded-full ${isArrival ? 'bg-success' : 'bg-rojo-cta'} text-blanco flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[20px]">${isArrival ? 'flag' : 'warning'}</span>
+            <span class="w-10 h-10 rounded-full ${iconBgCls} flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]">${iconName}</span>
             </span>
             <div class="min-w-0 flex-1">
-                <p class="text-xs font-extrabold uppercase ${isArrival ? 'text-success' : 'text-error'}">${escapeHtml(title)}</p>
+                <p class="text-xs font-extrabold uppercase ${titleCls}">${escapeHtml(title)}</p>
                 <p class="text-xs text-light-on-surface mt-0.5">${escapeHtml(body)}</p>
+                ${linkHref ? `<a href="${escapeHtml(linkHref)}" class="inline-block mt-1.5 text-[11px] font-bold text-azul-caribe underline">Revisar y aprobar ahora →</a>` : ''}
             </div>
         `;
         clearTimeout(adminToastTimer);
-        adminToastTimer = setTimeout(() => { toast.classList.add('hidden'); }, 9000);
+        adminToastTimer = setTimeout(() => { toast.classList.add('hidden'); }, 10000);
     }
+
+    socket.on('driver:pending_approval', (al) => {
+        if (al?.driver_id) {
+            removeDriverMarker(al.driver_id);
+        }
+    });
 
     socket.on('trip:status', (updated) => {
         if (!updated || !updated.id) return;
@@ -556,6 +618,7 @@ if (socketToken && typeof io !== 'undefined') {
 
     socket.on('admin:alert', (al) => {
         const isArrival = al.event_type === 'trip_arrived';
+        const isDocReview = al.event_type === 'driver_doc_review';
         const empty = document.getElementById('empty-alerts');
         if (empty) empty.remove();
         const counter = document.getElementById('admin-alert-counter');
@@ -565,23 +628,38 @@ if (socketToken && typeof io !== 'undefined') {
         const card = document.createElement('div');
         card.className = isArrival
             ? 'p-3.5 rounded-xl bg-aqua-tint border-2 border-success flex items-center justify-between gap-3'
-            : 'p-3.5 rounded-xl bg-amarillo-soft border border-rojo-gotrip flex items-center justify-between gap-3';
+            : (isDocReview
+                ? 'p-3.5 rounded-xl bg-amarillo-soft border-2 border-amarillo-sol flex items-center justify-between gap-3'
+                : 'p-3.5 rounded-xl bg-amarillo-soft border border-rojo-gotrip flex items-center justify-between gap-3');
+
+        const headerText = isDocReview
+            ? `Documentación / Actualización • ${escapeHtml(al.driver_name || 'Conductor')}`
+            : `#TG-${String(al.trip_id || '').slice(0, 4).toUpperCase()} • EN VIVO`;
+
+        const badgeHtml = isDocReview
+            ? `<a href="{{ route('admin.conductores') }}" class="px-2.5 py-1 rounded-full bg-amarillo-sol text-on-warning text-[11px] font-bold whitespace-nowrap shrink-0 hover:opacity-90">DOC / APROBAR</a>`
+            : `<span class="px-2.5 py-1 rounded-full ${isArrival ? 'bg-success' : 'bg-rojo-cta'} text-blanco text-[11px] font-bold whitespace-nowrap shrink-0">${isArrival ? 'LLEGADA' : escapeHtml(al.event_type)}</span>`;
+
         card.innerHTML = `
             <div class="min-w-0">
-                <p class="text-[13px] font-bold text-azul-caribe tabular-nums">#TG-${String(al.trip_id || '').slice(0, 4).toUpperCase()} • EN VIVO</p>
+                <p class="text-[13px] font-bold text-azul-caribe tabular-nums">${headerText}</p>
                 <p class="text-xs text-light-on-surface">${escapeHtml(al.message)}</p>
             </div>
-            <span class="px-2.5 py-1 rounded-full ${isArrival ? 'bg-success' : 'bg-rojo-cta'} text-blanco text-[11px] font-bold whitespace-nowrap shrink-0">${isArrival ? 'LLEGADA' : escapeHtml(al.event_type)}</span>
+            ${badgeHtml}
         `;
         feed.prepend(card);
 
-        showAdminToast(
-            isArrival,
-            isArrival ? 'Alerta de Llegada al Destino' : `Alerta en Ruta (${al.event_type})`,
-            al.message
-        );
+        if (isDocReview) {
+            showAdminToast('doc_review', 'Documentación y Vehículo por Aprobar', al.message, "{{ route('admin.conductores') }}");
+        } else {
+            showAdminToast(
+                isArrival ? 'arrival' : 'alert',
+                isArrival ? 'Alerta de Llegada al Destino' : `Alerta en Ruta (${al.event_type})`,
+                al.message
+            );
+        }
 
-        if (!isArrival && al.lat && al.lng) {
+        if (!isArrival && !isDocReview && al.lat && al.lng) {
             const trip = activeTripById[al.trip_id];
             upsertTripMarker(al.trip_id, al.lat, al.lng, `<strong>ALERTA: ${escapeHtml(al.event_type)}</strong><br>${escapeHtml(al.message)}`, {
                 isAlert: true,

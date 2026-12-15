@@ -60,8 +60,13 @@ router.get('/driver/vehicle', verifyJwt, requireRole('driver'), async (req, res,
 
 router.put('/driver/vehicle', verifyJwt, requireRole('driver'), async (req, res, next) => {
   try {
-    const vehicle = await authService.upsertDriverVehicle(req.user.id, req.body || {});
-    res.json({ vehicle });
+    const data = await authService.upsertDriverVehicle(req.user.id, req.body || {});
+    res.json({
+      vehicle: data.vehicle,
+      driver_profile: data.driver_profile,
+      suspended_for_approval: data.suspended_for_approval,
+      previous_category: data.previous_category,
+    });
   } catch (err) {
     next(err);
   }

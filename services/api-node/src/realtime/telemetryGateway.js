@@ -6,6 +6,7 @@ import { withTransaction } from '../db/pool.js';
 import { redisStore } from '../store/redisStore.js';
 import { pythonClient } from '../clients/pythonClient.js';
 import { isInsideVenezuela } from '../utils/geo.js';
+import { bindAuthRealtimeEmitter } from '../modules/auth/authService.js';
 import { bindTripRealtimeEmitter } from '../modules/trips/tripService.js';
 import { bindAlertSocketIo } from './alertService.js';
 
@@ -239,6 +240,37 @@ export function setupTelemetryGateway(httpServer) {
     },
     emitDriverAvailability(payload) {
       io.to('admins').emit('driver:availability', payload);
+    },
+  });
+
+  bindAuthRealtimeEmitter({
+    emitDriverAvailability(payload) {
+      io.to('admins').emit('driver:availability', payload);
+    },
+    emitDriverVehicleApprovalAlert(info) {
+      const catLabels = {
+        moto: 'Moto Al Tiro',
+        standard: 'TripeaGo Auto',
+        comfort: 'Full Equipo',
+        xl: 'Camionetón',
+      };
+      const prevLbl = info.previous_category ? (catLabels[info.previous_category] || info.previous_category) : 'Nuevo registro';
+      const newLbl = catLabels[info.category] || info.category;
+      const docAlert = {
+        id: `doc-review-${info.driver_id}-${Date.now()}`,
+        trip_id: null,
+        driver_id: info.driver_id,
+        driver_name: info.driver_name || 'Conductor',
+        event_type: 'driver_doc_review',
+        severity: 'high',
+        message: `Documentación y actualización por aprobar: ${info.driver_name || 'Conductor'} cambió su vehículo (${prevLbl} → ${newLbl} • ${info.brand} ${info.model} ${info.plate}). Estatus suspendido hasta aprobación.`,
+        previous_category: info.previous_category,
+        category: info.category,
+        plate: info.plate,
+        created_at: new Date().toISOString(),
+      };
+      io.to('admins').emit('admin:alert', docAlert);
+      io.to('admins').emit('driver:pending_approval', docAlert);
     },
   });
 

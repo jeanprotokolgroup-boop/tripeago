@@ -35,6 +35,22 @@
         </div>
     </div>
 
+    @if ($pendingDrivers->count() > 0)
+        <div class="p-4 rounded-2xl bg-amarillo-soft border-2 border-amarillo-sol shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-start gap-3 min-w-0">
+                <span class="w-10 h-10 rounded-full bg-amarillo-sol text-on-warning flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[22px]">assignment_late</span>
+                </span>
+                <div class="min-w-0">
+                    <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Alerta de Documentación y Actualización por Aprobar</p>
+                    <p class="text-xs text-light-on-surface">
+                        Hay <strong>{{ $pendingDrivers->count() }}</strong> conductor(es) en estatus pendiente (registro nuevo o cambio de tipo/datos de vehículo) esperando revisión y aprobación.
+                    </p>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <!-- Formulario Registrar Nuevo Conductor (Admin) -->
     <section id="add-driver-panel" class="{{ old('role') === 'driver' ? '' : 'hidden' }} bg-light-surface border-2 border-aqua-splash rounded-2xl p-5 lg:p-6 shadow-sm flex flex-col gap-5">
         <header class="flex items-center justify-between gap-2 border-b border-light-outline-variant pb-3">

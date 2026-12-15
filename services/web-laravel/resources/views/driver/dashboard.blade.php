@@ -61,6 +61,21 @@
             </form>
         </div>
 
+        <!-- Alerta de estatus suspendido por revisión documental / vehículo -->
+        @if (session('warning_suspension') || !$isApproved)
+            <div class="p-4 rounded-2xl bg-amarillo-soft border-2 border-amarillo-sol shadow-xs flex items-start gap-3">
+                <span class="w-9 h-9 rounded-full bg-amarillo-sol text-on-warning flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[20px]">assignment_late</span>
+                </span>
+                <div class="min-w-0 flex-1 space-y-0.5">
+                    <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Estatus Suspendido Temporalmente</p>
+                    <p class="text-xs text-light-on-surface leading-snug">
+                        {{ session('warning_suspension') ?? 'Tu cuenta está pendiente de aprobación documental por Central Admin. No podrás activarte en el ruedo hasta ser aprobado.' }}
+                    </p>
+                </div>
+            </div>
+        @endif
+
         <!-- Alerta de Llegada al Destino al culminar la carrera -->
         @if (session('arrival_alert'))
             @php $arr = session('arrival_alert'); @endphp
@@ -259,10 +274,13 @@
                 <div>
                     <label class="font-semibold text-azul-caribe">Categoría</label>
                     <select name="category" class="w-full mt-0.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant px-2.5 py-2">
-                        @foreach (['standard' => 'Ahí mismito', 'comfort' => 'Full Equipo', 'xl' => 'Camionetón', 'moto' => 'Moto'] as $k => $lbl)
+                        @foreach (['standard' => 'TripeaGo Auto', 'comfort' => 'Full Equipo', 'xl' => 'Camionetón', 'moto' => 'Moto Al Tiro'] as $k => $lbl)
                             <option value="{{ $k }}" {{ ($vehicle['category'] ?? 'standard') === $k ? 'selected' : '' }}>{{ $lbl }}</option>
                         @endforeach
                     </select>
+                </div>
+                <div class="col-span-2 px-3 py-2 rounded-xl bg-amarillo-soft/70 border border-amarillo-sol/60 text-[11px] text-on-warning font-medium">
+                    Cambiar la categoría o placa/marca/modelo suspende temporalmente tu estatus hasta que el Administrador apruebe la actualización documental.
                 </div>
                 <div>
                     <label class="font-semibold text-azul-caribe">Marca</label>

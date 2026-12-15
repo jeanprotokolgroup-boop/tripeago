@@ -23,6 +23,20 @@
 
 @section('content')
 <div class="w-full max-w-[1280px] mx-auto px-4 lg:px-6 py-6 flex flex-col gap-6">
+    @if (session('warning_suspension') || !$isApproved)
+        <div class="p-4 rounded-2xl bg-amarillo-soft border-2 border-amarillo-sol shadow-xs flex items-start gap-3">
+            <span class="w-10 h-10 rounded-full bg-amarillo-sol text-on-warning flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px]">assignment_late</span>
+            </span>
+            <div class="min-w-0 flex-1 space-y-0.5">
+                <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Estatus Suspendido Temporalmente — Pendiente de Aprobación</p>
+                <p class="text-xs text-light-on-surface leading-snug">
+                    {{ session('warning_suspension') ?? 'Tu cuenta permanece suspendida hasta que el Administrador revise y apruebe tu vehículo y documentación.' }}
+                </p>
+            </div>
+        </div>
+    @endif
+
     <!-- Cabecera de perfil del conductor (Figma 9b._datos_del_conductor) -->
     <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-light-surface border border-light-outline-variant rounded-2xl p-5 lg:p-6 shadow-xs">
         <div class="flex items-center gap-4">
@@ -94,11 +108,12 @@
                 <label class="flex flex-col gap-1.5">
                     <span class="text-[13px] font-semibold text-azul-caribe">Categoría / Tipo de Vehículo</span>
                     <select name="category" class="w-full px-3.5 py-2.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm focus:bg-light-surface focus:border-azul-caribe focus:outline-none">
-                        <option value="standard" {{ ($vehicle['category'] ?? 'standard') === 'standard' ? 'selected' : '' }}>Automóvil (TripeaGo ahí mismito)</option>
-                        <option value="comfort" {{ ($vehicle['category'] ?? '') === 'comfort' ? 'selected' : '' }}>Sedán Confort (TripeaGo Full Equipo)</option>
-                        <option value="xl" {{ ($vehicle['category'] ?? '') === 'xl' ? 'selected' : '' }}>SUV / Camioneta (TripeaGo Camionetón)</option>
-                        <option value="moto" {{ ($vehicle['category'] ?? '') === 'moto' ? 'selected' : '' }}>Motocicleta (TripeaGo Moto)</option>
+                        <option value="standard" {{ ($vehicle['category'] ?? 'standard') === 'standard' ? 'selected' : '' }}>Automóvil (TripeaGo Auto)</option>
+                        <option value="comfort" {{ ($vehicle['category'] ?? '') === 'comfort' ? 'selected' : '' }}>Sedán Confort (Full Equipo)</option>
+                        <option value="xl" {{ ($vehicle['category'] ?? '') === 'xl' ? 'selected' : '' }}>SUV / Camioneta (Camionetón)</option>
+                        <option value="moto" {{ ($vehicle['category'] ?? '') === 'moto' ? 'selected' : '' }}>Motocicleta (Moto Al Tiro)</option>
                     </select>
+                    <span class="text-[11px] font-medium text-on-warning">Cambiar el tipo de vehículo o placa suspende tu estatus hasta aprobación del Administrador.</span>
                 </label>
 
                 <label class="flex flex-col gap-1.5">
