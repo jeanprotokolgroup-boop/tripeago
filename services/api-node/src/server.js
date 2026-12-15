@@ -6,11 +6,13 @@ import { setupTelemetryGateway } from './realtime/telemetryGateway.js';
 import { pythonClient } from './clients/pythonClient.js';
 import { pool } from './db/pool.js';
 import { runAutoMigrations } from './db/migrate.js';
+import { ensureSessionSchema } from './db/ensureSessionSchema.js';
 
 async function bootstrap() {
   if (env.autoMigrate) {
     await runAutoMigrations();
   }
+  await ensureSessionSchema();
 
   await redisStore.connect();
 

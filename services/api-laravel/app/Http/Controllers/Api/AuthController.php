@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Services\JwtTokenService;
 use App\Support\AuditLogger;
+use App\Support\SessionSchemaEnsurer;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,6 +37,9 @@ class AuthController extends Controller
         if ($nodeUrl === '' || $internalKey === '') {
             return;
         }
+        if (app()->environment('production') && preg_match('/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i', $nodeUrl) === 1) {
+            return;
+        }
 
         try {
             Http::timeout(1.2)
@@ -55,6 +59,7 @@ class AuthController extends Controller
      */
     public function register(Request $request): JsonResponse
     {
+        SessionSchemaEnsurer::ensure();
         $email = trim((string) $request->input('email', ''));
         $password = (string) $request->input('password', '');
         $fullName = trim((string) $request->input('full_name', ''));
@@ -77,6 +82,7 @@ class AuthController extends Controller
 
         $normalizedEmail = mb_strtolower($email);
         $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+        SessionSchemaEnsurer::ensure();
         $sessionId = $this->jwt->generateSessionId();
         $ttl = max(60, (int) config('services.tripeago.jwt_ttl_seconds', 28800));
         $clientIp = substr((string) ($request->ip() ?? ''), 0, 64) ?: null;
@@ -180,6 +186,8 @@ class AuthController extends Controller
         $clientIp = substr((string) ($request->ip() ?? ''), 0, 64) ?: null;
         $userAgent = substr((string) ($request->userAgent() ?? ''), 0, 255) ?: null;
 
+        SessionSchemaEnsurer::ensure();
+
         $outcome = DB::transaction(function () use (
             $normalizedEmail,
             $password,
@@ -194,9 +202,12 @@ class AuthController extends Controller
                 'SELECT id, email, password_hash, full_name, phone, role, avatar_url, is_active,
                         active_session_id, active_session_started_at, active_session_expires_at,
                         active_session_ip, active_session_user_agent,
-                        (active_session_id IS NOT NULL
-                         AND active_session_expires_at IS NOT NULL
-                         AND active_session_expires_at > NOW()) AS has_active_session
+                        CASE
+                            WHEN active_session_id IS NOT NULL
+                             AND active_session_expires_at IS NOT NULL
+                             AND active_session_expires_at > NOW()
+                            THEN 1 ELSE 0
+                        END AS has_active_session
                  FROM users
                  WHERE LOWER(email) = ?
                  LIMIT 1
@@ -208,7 +219,7 @@ class AuthController extends Controller
                 return ['status' => 'invalid_credentials'];
             }
 
-            if (! ($user->is_active ?? false)) {
+            if (! filter_var($user->is_active ?? false, FILTER_VALIDATE_BOOLEAN)) {
                 return ['status' => 'inactive'];
             }
 
@@ -216,7 +227,7 @@ class AuthController extends Controller
                 return ['status' => 'role_mismatch', 'user' => (array) $user];
             }
 
-            $hasActiveSession = (bool) ($user->has_active_session ?? false);
+            $hasActiveSession = ((int) ($user->has_active_session ?? 0)) === 1;
             if ($hasActiveSession && ! $forceSession) {
                 return ['status' => 'active_session_exists', 'user' => (array) $user];
             }
@@ -547,6 +558,7 @@ class AuthController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
+        SessionSchemaEnsurer::ensure();
         $claims = $request->attributes->get('jwt_user');
         $userId = (string) ($claims['sub'] ?? '');
         $sessionId = (string) ($claims['sid'] ?? '');
@@ -691,6 +703,7 @@ class AuthController extends Controller
         }
 
         $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+        SessionSchemaEnsurer::ensure();
 
         DB::transaction(function () use ($passwordHash, $entry) {
             DB::update(

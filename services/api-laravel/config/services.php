@@ -44,7 +44,7 @@ return [
     ],
 
     'node_api' => [
-        'url' => env('NODE_API_URL', 'http://127.0.0.1:3001'),
+        'url' => env('NODE_API_URL', ''),
     ],
 
     'tripeago' => [

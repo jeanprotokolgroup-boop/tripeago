@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\JwtTokenService;
+use App\Support\SessionSchemaEnsurer;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,16 +38,21 @@ class VerifyTripeagoJwt
             ], 401);
         }
 
+        SessionSchemaEnsurer::ensure();
+
         $sessionRow = DB::selectOne(
             'SELECT id, email, role, is_active, active_session_id,
-                    (active_session_expires_at IS NOT NULL AND active_session_expires_at > NOW()) AS session_not_expired
+                    CASE
+                        WHEN active_session_expires_at IS NOT NULL AND active_session_expires_at > NOW()
+                        THEN 1 ELSE 0
+                    END AS session_not_expired
              FROM users
              WHERE id = ?
              LIMIT 1',
             [(string) $claims['sub']]
         );
 
-        if (! $sessionRow || ! $sessionRow->is_active) {
+        if (! $sessionRow || ! filter_var($sessionRow->is_active ?? false, FILTER_VALIDATE_BOOLEAN)) {
             return response()->json([
                 'error' => 'Tu cuenta se encuentra inactiva.',
                 'code' => 'USER_INACTIVE',
@@ -66,7 +72,7 @@ class VerifyTripeagoJwt
         if (
             empty($sessionRow->active_session_id)
             || ! hash_equals((string) $sessionRow->active_session_id, (string) $claims['sid'])
-            || ! $sessionRow->session_not_expired
+            || ((int) ($sessionRow->session_not_expired ?? 0)) !== 1
         ) {
             return response()->json([
                 'error' => 'Tu sesión ya no está activa o fue cerrada desde otro navegador/dispositivo. Inicia sesión nuevamente.',
