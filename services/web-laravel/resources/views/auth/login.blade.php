@@ -122,12 +122,12 @@
                 <form method="POST" action="{{ route('login.submit') }}" class="flex flex-col gap-4">
                     @csrf
 
-                    <!-- Tu correo -->
+                    <!-- Tu correo o usuario -->
                     <label class="w-full flex flex-col gap-1.5">
-                        <span class="text-[13px] font-semibold text-azul-caribe">Tu correo</span>
+                        <span class="text-[13px] font-semibold text-azul-caribe">Tu correo o usuario</span>
                         <div class="relative flex items-center">
                             <span class="material-symbols-outlined absolute left-3.5 text-light-on-surface-variant text-[20px]">mail</span>
-                            <input id="login-email" type="email" name="email" inputmode="email" required value="{{ old('email', 'pasajero@tripeago.ve') }}" placeholder="tu@correo.ve"
+                            <input id="login-email" type="text" name="email" autocomplete="username" required value="{{ old('email', '') }}" placeholder="tu@correo.ve o admin"
                                    class="w-full pl-11 pr-4 py-3 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm text-light-on-surface placeholder:text-light-outline focus:bg-light-surface focus:border-azul-caribe focus:ring-2 focus:ring-aqua-splash/40 focus:outline-none">
                         </div>
                     </label>
@@ -140,33 +140,11 @@
                         </div>
                         <div class="relative flex items-center">
                             <span class="material-symbols-outlined absolute left-3.5 text-light-on-surface-variant text-[20px]">lock</span>
-                            <input id="login-password" type="password" name="password" autocomplete="current-password" required value="TripeaGo2026!" placeholder="•••••••••••"
+                            <input id="login-password" type="password" name="password" autocomplete="current-password" required value="" placeholder="•••••••••••"
                                    class="w-full pl-11 pr-11 py-3 rounded-xl bg-light-surface-ivory border border-light-outline-variant text-sm text-light-on-surface placeholder:text-light-outline focus:bg-light-surface focus:border-azul-caribe focus:ring-2 focus:ring-aqua-splash/40 focus:outline-none">
                             <button type="button" onclick="togglePass()" aria-label="Mostrar clave"
                                     class="absolute right-3 text-light-on-surface-variant hover:text-azul-caribe p-1 rounded cursor-pointer">
                                 <span id="eye-icon" class="material-symbols-outlined text-[20px]">visibility</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Selector rápido de rol demo (¿Cómo vas a rodar hoy?) -->
-                    <div class="flex flex-col gap-1.5">
-                        <span class="text-[13px] font-semibold text-azul-caribe">¿Cómo vas a rodar hoy? (accesos demo)</span>
-                        <div class="grid grid-cols-3 gap-2" role="radiogroup">
-                            <button type="button" data-role-btn="passenger" onclick="selectRoleDemo('passenger', 'pasajero@tripeago.ve')"
-                                    class="role-demo-btn flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-aqua-tint border-2 border-aqua-splash text-azul-caribe text-xs font-semibold cursor-pointer">
-                                <span class="material-symbols-outlined text-[17px] text-rojo-cta">person</span>
-                                <span>Pasajero</span>
-                            </button>
-                            <button type="button" data-role-btn="driver" onclick="selectRoleDemo('driver', 'conductor@tripeago.ve')"
-                                    class="role-demo-btn flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-light-surface border border-light-outline-variant text-light-on-surface text-xs font-semibold hover:border-aqua-splash cursor-pointer">
-                                <span class="material-symbols-outlined text-[17px] text-azul-caribe">directions_car</span>
-                                <span>Conductor</span>
-                            </button>
-                            <button type="button" data-role-btn="admin" onclick="selectRoleDemo('admin', 'admin@tripeago.ve')"
-                                    class="role-demo-btn flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-light-surface border border-light-outline-variant text-light-on-surface text-xs font-semibold hover:border-aqua-splash cursor-pointer">
-                                <span class="material-symbols-outlined text-[17px] text-azul-caribe">shield_person</span>
-                                <span>Admin</span>
                             </button>
                         </div>
                     </div>
@@ -214,21 +192,6 @@ function togglePass() {
     const show = inp.type === 'password';
     inp.type = show ? 'text' : 'password';
     icon.textContent = show ? 'visibility_off' : 'visibility';
-}
-
-function selectRoleDemo(role, email) {
-    document.getElementById('login-email').value = email;
-    document.getElementById('login-password').value = 'TripeaGo2026!';
-    document.querySelectorAll('.role-demo-btn').forEach(btn => {
-        const active = btn.dataset.roleBtn === role;
-        btn.classList.toggle('bg-aqua-tint', active);
-        btn.classList.toggle('border-2', active);
-        btn.classList.toggle('border-aqua-splash', active);
-        btn.classList.toggle('text-azul-caribe', active);
-        btn.classList.toggle('bg-light-surface', !active);
-        btn.classList.toggle('border', !active);
-        btn.classList.toggle('border-light-outline-variant', !active);
-    });
 }
 </script>
 @endpush

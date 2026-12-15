@@ -31,7 +31,7 @@ class AuthController
     public function login(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'email' => ['required', 'email'],
+            'email' => ['required', 'string', 'max:180'],
             'password' => ['required', 'string'],
         ]);
 

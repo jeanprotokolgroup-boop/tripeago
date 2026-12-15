@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireInternalKey } from '../middleware/auth.js';
+import { redisStore } from '../store/redisStore.js';
 
 let ioRef = null;
 let sessionEventHandler = null;
@@ -72,6 +73,9 @@ alertRouter.post('/internal/auth/session-event', requireInternalKey, async (req,
       error: 'type y user_id son obligatorios',
       code: 'INVALID_SESSION_EVENT',
     });
+  }
+  if (payload.type === 'session_revoked' || payload.type === 'session_logged_out') {
+    await redisStore.invalidateCachedSession(payload.user_id);
   }
   if (sessionEventHandler) {
     try {

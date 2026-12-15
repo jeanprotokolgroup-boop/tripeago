@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 const LOGIN_TTL_SECONDS = env.loginLockTtlSeconds;
 const LAST_POS_TTL_SECONDS = 300;
 const RETRY_QUEUE_TTL_SECONDS = 3600;
+const SESSION_CACHE_TTL_SECONDS = 15;
 
 /**
  * RedisStore — Almacén temporal con TTL y prefijo `tripeago:...`
@@ -43,14 +44,20 @@ class RedisStore {
         this.ready = false;
       });
 
-      await this.client.connect();
+      const withTimeout = (promise, ms, label) =>
+        Promise.race([
+          promise,
+          new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timeout (${ms}ms)`)), ms)),
+        ]);
+
+      await withTimeout(this.client.connect(), 3000, 'Redis main connect');
       this.ready = true;
 
       this.pubClient = this.client.duplicate();
       this.subClient = this.client.duplicate();
       this.pubClient.on('error', () => {});
       this.subClient.on('error', () => {});
-      await Promise.all([this.pubClient.connect(), this.subClient.connect()]);
+      await withTimeout(Promise.all([this.pubClient.connect(), this.subClient.connect()]), 3000, 'Redis pub/sub connect');
     } catch (err) {
       this.ready = false;
       console.warn('[RedisStore] No se pudo conectar a Redis al inicio; operando en modo degradado:', err.message);
@@ -122,6 +129,39 @@ class RedisStore {
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
+    }
+  }
+
+  // --- Caché de sesión única activa (TTL 15s, invalidación inmediata en login/logout) ---
+  async getCachedSession(userId) {
+    if (!this.isHealthy() || !userId) return null;
+    try {
+      const k = this.key(`session:${userId}`);
+      const raw = await this.client.get(k);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async setCachedSession(userId, payload) {
+    if (!this.isHealthy() || !userId || !payload) return false;
+    try {
+      const k = this.key(`session:${userId}`);
+      await this.client.set(k, JSON.stringify(payload), { EX: SESSION_CACHE_TTL_SECONDS });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async invalidateCachedSession(userId) {
+    if (!this.isHealthy() || !userId) return;
+    try {
+      const k = this.key(`session:${userId}`);
+      await this.client.del(k);
+    } catch {
+      // ignore in degraded mode
     }
   }
 

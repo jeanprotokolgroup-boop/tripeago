@@ -174,6 +174,7 @@ export const authService = {
       return { user, driverProfile };
     });
 
+    await redisStore.invalidateCachedSession(created.user.id);
     const token = this.issueJwt(created.user, sessionId);
     return {
       token,
@@ -328,6 +329,7 @@ export const authService = {
     if (outcome.status === 'active_session_exists') {
       const u = outcome.user;
       const rLabel = roleLabel(u.role);
+      await redisStore.invalidateCachedSession(userId);
       if (authRealtimeEmitter?.emitSessionEvent) {
         authRealtimeEmitter.emitSessionEvent({
           type: 'duplicate_login_attempt',
@@ -370,6 +372,7 @@ export const authService = {
       ...safeUser
     } = outcome.user;
 
+    await redisStore.invalidateCachedSession(safeUser.id);
     const token = this.issueJwt(safeUser, newSessionId);
 
     if (outcome.replaced && authRealtimeEmitter?.emitSessionEvent) {
@@ -408,6 +411,7 @@ export const authService = {
           [userId, sessionId]
         );
       });
+      await redisStore.invalidateCachedSession(userId);
       if (authRealtimeEmitter?.emitSessionEvent) {
         authRealtimeEmitter.emitSessionEvent({
           type: 'session_logged_out',
@@ -796,6 +800,9 @@ export const authService = {
       }
       return res.rows[0];
     });
+    if (!activeBool) {
+      await redisStore.invalidateCachedSession(updated.id);
+    }
     if (!activeBool && authRealtimeEmitter?.emitSessionEvent) {
       authRealtimeEmitter.emitSessionEvent({
         type: 'session_revoked',

@@ -163,7 +163,7 @@ services:
       - key: CACHE_STORE
         value: file
       - key: SERVICE_HTTP_TIMEOUT
-        value: "20" # Margen para cold-start en plan free; bajar a "2" en plan starter
+        value: "10" # Margen razonable en plan free sin bloquear 20s; bajar a "2" en plan starter
       - key: AUTH_API_URL
         value: https://tripeago-api-laravel.onrender.com
       - key: NODE_API_URL

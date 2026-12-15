@@ -1,6 +1,32 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
+import { redisStore } from '../store/redisStore.js';
+
+function isSessionRowValid(row, payload) {
+  if (!row || !row.is_active) {
+    return { ok: false, error: 'Tu cuenta se encuentra inactiva.', code: 'USER_INACTIVE' };
+  }
+  if (
+    (payload.email && String(row.email).toLowerCase() !== String(payload.email).toLowerCase()) ||
+    String(row.role) !== String(payload.role)
+  ) {
+    return {
+      ok: false,
+      error: 'La sesión no coincide con el correo y rol del usuario.',
+      code: 'SESSION_MISMATCH',
+    };
+  }
+  const expiresAtMs = Number(row.expires_at_ms || 0);
+  if (!row.active_session_id || row.active_session_id !== payload.sid || expiresAtMs <= Date.now()) {
+    return {
+      ok: false,
+      error: 'Tu sesión ya no está activa o fue cerrada desde otro navegador/dispositivo.',
+      code: 'SESSION_REVOKED',
+    };
+  }
+  return { ok: true };
+}
 
 export async function verifyJwt(req, res, next) {
   const authHeader = req.headers.authorization || '';
@@ -20,30 +46,44 @@ export async function verifyJwt(req, res, next) {
   }
 
   try {
+    const cached = await redisStore.getCachedSession(payload.sub);
+    if (cached && cached.active_session_id === payload.sid) {
+      const checkCached = isSessionRowValid(cached, payload);
+      if (checkCached.ok) {
+        req.user = {
+          id: payload.sub,
+          role: payload.role,
+          email: payload.email,
+          fullName: payload.full_name,
+          sessionId: payload.sid,
+        };
+        req.rawJwt = token;
+        return next();
+      }
+    }
+
     const resDb = await pool.query(
       `SELECT id, email, role, is_active, active_session_id,
-              (active_session_expires_at IS NOT NULL AND active_session_expires_at > NOW()) AS session_not_expired
+              COALESCE(EXTRACT(EPOCH FROM active_session_expires_at) * 1000, 0) AS expires_at_ms
        FROM users
        WHERE id = $1
        LIMIT 1`,
       [payload.sub]
     );
     const row = resDb.rows[0];
-    if (!row || !row.is_active) {
-      return res.status(401).json({ error: 'Tu cuenta se encuentra inactiva.', code: 'USER_INACTIVE' });
+    const checkDb = isSessionRowValid(row, payload);
+    if (!checkDb.ok) {
+      return res.status(401).json({ error: checkDb.error, code: checkDb.code });
     }
-    if (
-      (payload.email && String(row.email).toLowerCase() !== String(payload.email).toLowerCase()) ||
-      String(row.role) !== String(payload.role)
-    ) {
-      return res.status(401).json({ error: 'La sesión no coincide con el correo y rol del usuario.', code: 'SESSION_MISMATCH' });
-    }
-    if (!row.active_session_id || row.active_session_id !== payload.sid || !row.session_not_expired) {
-      return res.status(401).json({
-        error: 'Tu sesión ya no está activa o fue cerrada desde otro navegador/dispositivo.',
-        code: 'SESSION_REVOKED',
-      });
-    }
+
+    await redisStore.setCachedSession(payload.sub, {
+      id: row.id,
+      email: row.email,
+      role: row.role,
+      is_active: row.is_active,
+      active_session_id: row.active_session_id,
+      expires_at_ms: Number(row.expires_at_ms || 0),
+    });
 
     req.user = {
       id: payload.sub,

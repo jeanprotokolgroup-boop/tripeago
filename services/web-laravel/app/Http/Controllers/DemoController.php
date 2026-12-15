@@ -17,9 +17,9 @@ class DemoController
     public function index(): View
     {
         $responses = $this->clients->parallel([
-            'auth_api' => ['service' => 'auth', 'path' => '/health', 'auth' => false],
-            'node' => ['service' => 'node', 'path' => '/health', 'auth' => false],
-            'python' => ['service' => 'python', 'path' => '/health', 'auth' => false, 'internal' => false],
+            'auth_api' => ['service' => 'auth', 'path' => '/health', 'auth' => false, 'timeout' => 3.5],
+            'node' => ['service' => 'node', 'path' => '/health', 'auth' => false, 'timeout' => 3.5],
+            'python' => ['service' => 'python', 'path' => '/health', 'auth' => false, 'internal' => false, 'timeout' => 3.5],
         ]);
 
         $authHealth = $responses['auth_api']?->json()

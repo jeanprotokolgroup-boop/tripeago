@@ -7,6 +7,7 @@ use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Psr\Http\Message\ResponseInterface as PsrResponseInterface;
 
 /**
  * ServiceClients — Capa única de comunicación HTTP de Laravel hacia Auth (:8100), Node (:3001) y Python (:8001).
@@ -15,6 +16,41 @@ use Illuminate\Support\Facades\Http;
  */
 class ServiceClients
 {
+    private function attachRevocationDetector(PendingRequest $client): PendingRequest
+    {
+        return $client->withResponseMiddleware(function (PsrResponseInterface $response) {
+            if (session('jwt') && $response->getStatusCode() === 401) {
+                $bodyStream = $response->getBody();
+                $raw = (string) $bodyStream;
+                if ($bodyStream->isSeekable()) {
+                    $bodyStream->rewind();
+                }
+
+                $json = json_decode($raw, true);
+                if (is_array($json)) {
+                    $code = (string) ($json['code'] ?? '');
+                    $detail = mb_strtolower((string) ($json['detail'] ?? ''));
+                    $isRevoked = in_array($code, [
+                        'SESSION_REVOKED',
+                        'INVALID_TOKEN',
+                        'TOKEN_EXPIRED',
+                        'USER_INACTIVE',
+                        'SESSION_MISMATCH',
+                    ], true) || str_contains($detail, 'sesión');
+
+                    if ($isRevoked && request()) {
+                        request()->attributes->set(
+                            'tripeago_session_revoked_msg',
+                            (string) ($json['error'] ?? $json['detail'] ?? 'Tu sesión fue cerrada porque se inició sesión en otro navegador o dispositivo.')
+                        );
+                    }
+                }
+            }
+
+            return $response;
+        });
+    }
+
     public function authApi(?string $jwt = null, bool $internal = false): PendingRequest
     {
         $token = $jwt ?? session('jwt');
@@ -31,7 +67,11 @@ class ServiceClients
             ->connectTimeout($connectTimeout)
             ->withHeaders($headers);
 
-        return $token ? $client->withToken($token) : $client;
+        if ($token) {
+            $client = $this->attachRevocationDetector($client->withToken($token));
+        }
+
+        return $client;
     }
 
     public function node(?string $jwt = null, bool $internal = false): PendingRequest
@@ -50,7 +90,11 @@ class ServiceClients
             ->connectTimeout($connectTimeout)
             ->withHeaders($headers);
 
-        return $token ? $client->withToken($token) : $client;
+        if ($token) {
+            $client = $this->attachRevocationDetector($client->withToken($token));
+        }
+
+        return $client;
     }
 
     public function python(?string $jwt = null, bool $internal = true): PendingRequest
@@ -69,7 +113,11 @@ class ServiceClients
             ->connectTimeout($connectTimeout)
             ->withHeaders($headers);
 
-        return $token ? $client->withToken($token) : $client;
+        if ($token) {
+            $client = $this->attachRevocationDetector($client->withToken($token));
+        }
+
+        return $client;
     }
 
     /**
@@ -114,11 +162,11 @@ class ServiceClients
                     'auth' => $authUrl,
                     default => $nodeUrl,
                 };
-                $timeout = match ($service) {
+                $timeout = (float) ($spec['timeout'] ?? match ($service) {
                     'python' => $pythonTimeout,
                     'auth' => $authTimeout,
                     default => $nodeTimeout,
-                };
+                });
                 $connectTimeout = $timeout <= 2.0 ? 1.5 : min(5.0, $timeout);
                 $headers = ['Accept' => 'application/json'];
 
@@ -133,7 +181,7 @@ class ServiceClients
                     ->withHeaders($headers);
 
                 if ($token && ($spec['auth'] ?? true)) {
-                    $pending = $pending->withToken($token);
+                    $pending = $this->attachRevocationDetector($pending->withToken($token));
                 }
 
                 $method = strtolower((string) ($spec['method'] ?? 'get'));

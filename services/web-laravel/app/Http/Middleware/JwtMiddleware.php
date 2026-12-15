@@ -28,21 +28,6 @@ class JwtMiddleware
             return $this->unauthorized($request, 'Tu sesión expiró. Vuelve a iniciar sesión.');
         }
 
-        try {
-            $sessionResp = $this->clients->authApi($token)->get('/api/auth/session');
-            if ($sessionResp->status() === 401) {
-                $msg = ServiceClients::extractError(
-                    $sessionResp,
-                    'Tu sesión fue cerrada porque se inició sesión en otro navegador o dispositivo.'
-                );
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
-                return $this->unauthorized($request, $msg);
-            }
-        } catch (\Throwable) {
-            // Si auth-api sufre un micro-corte de red, las APIs Node/Python validan el sid en PostgreSQL.
-        }
-
         if (!$this->roleGuard($claims, $roles)) {
             if ($request->expectsJson()) {
                 return response()->json(['error' => 'No tienes permisos para este recurso.'], 403);
@@ -50,9 +35,53 @@ class JwtMiddleware
             return redirect()->route('dashboard')->with('error', 'No tienes permiso para acceder a esa sección.');
         }
 
+        $skipUpfrontCheck = $request->routeIs('dashboard')
+            || (
+                $request->isMethod('GET')
+                && session('jwt_session_checked_sid') === $claims['sid']
+                && (time() - (int) session('jwt_session_checked_at', 0)) < 10
+            );
+
+        if (! $skipUpfrontCheck) {
+            try {
+                $checkTimeout = min(4.0, max(2.0, (float) config('services.auth_api.timeout', 2.0)));
+                $sessionResp = $this->clients->authApi($token)
+                    ->timeout($checkTimeout)
+                    ->get('/api/auth/session');
+
+                if ($sessionResp->status() === 401) {
+                    $msg = ServiceClients::extractError(
+                        $sessionResp,
+                        'Tu sesión fue cerrada porque se inició sesión en otro navegador o dispositivo.'
+                    );
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+                    return $this->unauthorized($request, $msg);
+                }
+
+                if ($sessionResp->successful()) {
+                    session([
+                        'jwt_session_checked_sid' => $claims['sid'],
+                        'jwt_session_checked_at' => time(),
+                    ]);
+                }
+            } catch (\Throwable) {
+                // Si auth-api sufre un micro-corte de red, las APIs Node/Python validan el sid en PostgreSQL.
+            }
+        }
+
         $request->attributes->set('jwt_claims', $claims);
 
-        return $next($request);
+        $response = $next($request);
+
+        $revokedMsg = $request->attributes->get('tripeago_session_revoked_msg');
+        if (is_string($revokedMsg) && $revokedMsg !== '') {
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            return $this->unauthorized($request, $revokedMsg);
+        }
+
+        return $response;
     }
 
     public function roleGuard(array $claims, array $allowedRoles): bool
