@@ -23,6 +23,7 @@ services:
       - ./database/migrations/004_demo_seed_pzo.sql:/docker-entrypoint-initdb.d/04_demo_seed_pzo.sql:ro
       - ./database/migrations/005_user_avatar.sql:/docker-entrypoint-initdb.d/05_user_avatar.sql:ro
       - ./database/migrations/006_single_active_session.sql:/docker-entrypoint-initdb.d/06_single_active_session.sql:ro
+      - ./database/migrations/007_driver_pago_movil_and_payment_method.sql:/docker-entrypoint-initdb.d/07_driver_pago_movil_and_payment_method.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tripeago_owner} -d ${POSTGRES_DB:-tripeago}"]
       interval: 5s

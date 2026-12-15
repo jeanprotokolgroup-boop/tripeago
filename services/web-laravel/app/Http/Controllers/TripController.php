@@ -191,6 +191,48 @@ class TripController
             ->with('success', '¡Ruta actualizada! Nuevo destino: ' . $validated['destination_address']);
     }
 
+    /** Cambiar método de pago del viaje (cancelar mensaje de Pago Móvil indicando pago en efectivo) */
+    public function updatePaymentMethod(Request $request, string $id): RedirectResponse|JsonResponse
+    {
+        $validated = $request->validate([
+            'payment_method' => ['required', 'in:cash,pago_movil'],
+        ]);
+
+        try {
+            $resp = $this->clients->node()->patch("/api/trips/{$id}/payment-method", [
+                'payment_method' => $validated['payment_method'],
+            ]);
+        } catch (\Throwable) {
+            if ($request->expectsJson()) {
+                return response()->json(['error' => 'Timeout actualizando el método de pago.'], 504);
+            }
+            return back()->with('error', 'Timeout actualizando el método de pago.');
+        }
+
+        if (!$resp->successful()) {
+            $err = ServiceClients::extractError($resp, 'No se pudo actualizar el método de pago.');
+            if ($request->expectsJson()) {
+                return response()->json(['error' => $err], $resp->status());
+            }
+            return back()->with('error', $err);
+        }
+
+        $paymentMethod = $validated['payment_method'];
+        $msg = $paymentMethod === 'cash'
+            ? 'Mensaje de Pago Móvil cancelado. Le avisamos a tu chofer que pagarás en efectivo.'
+            : 'Mostrando nuevamente los datos de Pago Móvil del chofer.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'payment_method' => $paymentMethod,
+                'message' => $msg,
+            ]);
+        }
+
+        return redirect()->route('passenger.trips.show', ['id' => $id])->with('success', $msg);
+    }
+
     /** CU-07: Calificar conductor (1–5) */
     public function rate(Request $request, string $id): RedirectResponse
     {

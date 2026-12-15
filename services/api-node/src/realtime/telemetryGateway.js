@@ -313,6 +313,41 @@ export function setupTelemetryGateway(httpServer) {
     emitDriverAvailability(payload) {
       io.to('admins').emit('driver:availability', payload);
     },
+    emitTripPagoMovil(trip) {
+      if (!trip || !trip.driver_pago_movil || !trip.passenger_id) return;
+      const pm = trip.driver_pago_movil;
+      const payload = {
+        trip_id: trip.id,
+        driver_id: trip.driver_id || null,
+        passenger_id: trip.passenger_id,
+        pago_movil: pm,
+        payment_method: trip.payment_method || 'pago_movil',
+        message: `¡Tu chofer ${pm.driver_name} aceptó la carrerita! Datos de Pago Móvil: ${pm.bank} • Tel: ${pm.phone} • C.I.: ${pm.cedula}`,
+        created_at: new Date().toISOString(),
+      };
+      io.to(`trip:${trip.id}`).emit('trip:pago_movil', payload);
+      io.to(`user:${trip.passenger_id}`).emit('trip:pago_movil', payload);
+    },
+    emitTripPaymentMethod(trip) {
+      if (!trip || !trip.id) return;
+      const isCash = trip.payment_method === 'cash';
+      const payload = {
+        trip_id: trip.id,
+        payment_method: trip.payment_method,
+        pago_movil_dismissed: Boolean(trip.pago_movil_dismissed),
+        message: isCash
+          ? 'El pasajero canceló el Pago Móvil y confirmó que pagará en efectivo.'
+          : 'El pasajero seleccionó Pago Móvil.',
+        updated_at: new Date().toISOString(),
+      };
+      io.to(`trip:${trip.id}`).emit('trip:payment_method', payload);
+      if (trip.passenger_id) {
+        io.to(`user:${trip.passenger_id}`).emit('trip:payment_method', payload);
+      }
+      if (trip.driver_id) {
+        io.to(`user:${trip.driver_id}`).emit('trip:payment_method', payload);
+      }
+    },
   });
 
   bindAuthRealtimeEmitter({

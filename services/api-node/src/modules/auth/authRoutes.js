@@ -90,6 +90,36 @@ router.put('/driver/vehicle', verifyJwt, requireRole('driver'), async (req, res,
   }
 });
 
+// Billetera y Pago Móvil del conductor
+router.get('/driver/wallet', verifyJwt, requireRole('driver'), async (req, res, next) => {
+  try {
+    const profile = await authService.getProfile(req.user.id);
+    const dp = profile.driver_profile || {};
+    const u = profile.user || {};
+    res.json({
+      wallet: {
+        banco: dp.pago_movil_bank || 'Banco Banesco (0134)',
+        telefono: dp.pago_movil_phone || u.phone || '0414-7788990',
+        cedula: dp.pago_movil_cedula || 'V-18.442.119',
+        usdt_email: dp.usdt_email || u.email || '',
+        binance_id: dp.binance_id || '482910443',
+      },
+      driver_profile: dp,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/driver/wallet', verifyJwt, requireRole('driver'), async (req, res, next) => {
+  try {
+    const data = await authService.upsertDriverWallet(req.user.id, req.body || {});
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // CU-14: Administración de usuarios y creación de administradores
 router.get('/admin/users', verifyJwt, requireRole('admin'), async (req, res, next) => {
   try {

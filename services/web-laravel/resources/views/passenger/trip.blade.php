@@ -198,6 +198,17 @@
         </div>
     </div>
 
+    <!-- Toast flotante de Pago Móvil enviado al aceptar el chofer -->
+    <div id="passenger-pago-movil-toast" class="hidden fixed top-20 right-4 z-[600] max-w-sm bg-light-surface border-2 border-aqua-splash rounded-2xl p-4 shadow-xl flex items-start gap-3">
+        <span class="w-10 h-10 rounded-full bg-azul-caribe text-blanco flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[22px]">payments</span>
+        </span>
+        <div>
+            <p class="text-xs font-extrabold uppercase text-azul-caribe">¡Chofer asignado! Pago Móvil recibido</p>
+            <p id="passenger-pago-movil-toast-text" class="text-xs text-light-on-surface mt-0.5"></p>
+        </div>
+    </div>
+
     <!-- ====================================================================== -->
     <!-- PANTALLAS 4, 5 y 6 FIGMA: Buscando pana / Chofer en camino / En la vía -->
     <!-- ====================================================================== -->
@@ -332,6 +343,79 @@
                         <span class="text-light-on-surface">{{ $trip['destination_address'] }}</span>
                     </div>
                 </div>
+
+                @if (in_array($status, ['accepted', 'in_progress'], true) && !empty($trip['driver_pago_movil']))
+                    @php
+                        $pm = $trip['driver_pago_movil'];
+                        $isCash = (($trip['payment_method'] ?? 'pago_movil') === 'cash') || !empty($trip['pago_movil_dismissed']);
+                    @endphp
+                    <div id="passenger-pago-movil-card" class="{{ $isCash ? 'hidden' : '' }} rounded-2xl bg-amarillo-soft/80 border-2 border-amarillo-sol p-4 flex flex-col gap-3 shadow-xs">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="w-9 h-9 rounded-full bg-azul-caribe text-blanco flex items-center justify-center shrink-0">
+                                    <span class="material-symbols-outlined text-[19px]">payments</span>
+                                </span>
+                                <div>
+                                    <p class="text-[11px] font-extrabold uppercase tracking-wide text-azul-caribe">Mensaje del Chofer — Datos de Pago Móvil</p>
+                                    <p class="text-xs text-light-on-surface-variant">{{ $pm['driver_name'] ?? ($trip['driver_name'] ?? 'Conductor') }} te envió sus datos para pagar al finalizar:</p>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-0.5 rounded-full bg-light-surface border border-amarillo-sol text-[11px] font-bold text-azul-caribe tabular-nums shrink-0">
+                                Bs. {{ number_format((float) ($pm['amount_ves'] ?? $trip['estimated_fare_ves']), 2) }}
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-xl bg-light-surface border border-light-outline-variant p-3 text-xs">
+                            <div>
+                                <p class="text-[10px] font-semibold uppercase text-light-on-surface-variant">Banco</p>
+                                <p class="font-bold text-azul-caribe">{{ $pm['bank'] }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-semibold uppercase text-light-on-surface-variant">Teléfono</p>
+                                <p class="font-bold text-azul-caribe tabular-nums">{{ $pm['phone'] }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-semibold uppercase text-light-on-surface-variant">Cédula</p>
+                                <p class="font-bold text-azul-caribe tabular-nums">{{ $pm['cedula'] }}</p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="copyDriverPagoMovil()"
+                                    id="btn-copy-pago-movil"
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-azul-caribe hover:bg-aqua-deep text-blanco text-xs font-bold cursor-pointer">
+                                <span class="material-symbols-outlined text-[16px]">content_copy</span>
+                                <span>Copiar datos</span>
+                            </button>
+                            <form method="POST" action="{{ route('passenger.trips.payment-method', ['id' => $trip['id']]) }}" class="flex-1">
+                                @csrf
+                                <input type="hidden" name="payment_method" value="cash">
+                                <button type="submit"
+                                        class="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-light-surface border border-rojo-gotrip text-error hover:bg-amarillo-soft text-xs font-bold cursor-pointer">
+                                    <span class="material-symbols-outlined text-[16px]">payments</span>
+                                    <span>Cancelar mensaje — Pago en efectivo</span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div id="passenger-cash-confirmed" class="{{ $isCash ? '' : 'hidden' }} rounded-2xl bg-aqua-tint border border-aqua-splash p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="flex items-center gap-2">
+                            <span class="material-symbols-outlined text-[20px] text-success">payments</span>
+                            <div>
+                                <p class="font-bold text-azul-caribe">Pago en efectivo confirmado</p>
+                                <p class="text-[11px] text-light-on-surface-variant">Cancelaste el mensaje de Pago Móvil y le avisamos a tu chofer que pagarás en efectivo.</p>
+                            </div>
+                        </div>
+                        <form method="POST" action="{{ route('passenger.trips.payment-method', ['id' => $trip['id']]) }}">
+                            @csrf
+                            <input type="hidden" name="payment_method" value="pago_movil">
+                            <button type="submit" class="text-[11px] font-bold text-azul-caribe underline cursor-pointer">
+                                Ver datos de Pago Móvil
+                            </button>
+                        </form>
+                    </div>
+                @endif
             </div>
 
             <!-- Pie de acciones (Alerta 6b / Compartir / Cancelar solo en requested o accepted) -->
@@ -594,6 +678,22 @@ if (document.getElementById('trip-live-map')) {
                 handleTripArrivalRedirect();
             }
         });
+        socket.on('trip:pago_movil', (pmEvt) => {
+            if (!pmEvt || pmEvt.trip_id !== trip.id) return;
+            const toast = document.getElementById('passenger-pago-movil-toast');
+            const txt = document.getElementById('passenger-pago-movil-toast-text');
+            if (txt && pmEvt.message) txt.textContent = pmEvt.message;
+            if (toast) toast.classList.remove('hidden');
+            setTimeout(() => window.location.reload(), 700);
+        });
+        socket.on('trip:payment_method', (evt) => {
+            if (!evt || evt.trip_id !== trip.id) return;
+            const pmCard = document.getElementById('passenger-pago-movil-card');
+            const cashBox = document.getElementById('passenger-cash-confirmed');
+            const isCash = evt.payment_method === 'cash';
+            if (pmCard) pmCard.classList.toggle('hidden', isCash);
+            if (cashBox) cashBox.classList.toggle('hidden', !isCash);
+        });
         socket.on('trip:status', (updated) => {
             if (updated.id === trip.id && updated.status === 'completed') {
                 handleTripArrivalRedirect();
@@ -602,6 +702,18 @@ if (document.getElementById('trip-live-map')) {
             }
         });
     }
+
+    window.copyDriverPagoMovil = function () {
+        const pm = trip?.driver_pago_movil;
+        if (!pm) return;
+        const text = `Pago Móvil TripeaGo\nBanco: ${pm.bank}\nTeléfono: ${pm.phone}\nCédula: ${pm.cedula}\nMonto: Bs. ${Number(pm.amount_ves || 0).toFixed(2)} ($${Number(pm.amount_usd || 0).toFixed(2)})`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(() => {
+                const btn = document.getElementById('btn-copy-pago-movil');
+                if (btn) btn.querySelector('span:last-child').textContent = '¡Copiado!';
+            }).catch(() => {});
+        }
+    };
 
     const SEARCH_URL = "{{ route('passenger.places.search') }}";
     const REVERSE_URL = "{{ route('passenger.places.reverse') }}";

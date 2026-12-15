@@ -115,6 +115,16 @@ router.post('/trips/:id/complete', verifyJwt, requireRole('driver'), async (req,
   }
 });
 
+// Cambio de método de pago del viaje (Pago Móvil <-> Efectivo)
+router.patch('/trips/:id/payment-method', verifyJwt, requireRole('passenger'), async (req, res, next) => {
+  try {
+    const data = await tripService.updateTripPaymentMethod(req.user, req.params.id, req.body || {});
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Cambio de ruta / destino en viaje activo (requested, accepted o in_progress)
 router.patch('/trips/:id/route', verifyJwt, requireRole('passenger', 'admin'), async (req, res, next) => {
   try {

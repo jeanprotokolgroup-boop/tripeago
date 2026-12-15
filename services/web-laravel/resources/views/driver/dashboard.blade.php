@@ -121,6 +121,16 @@
                         </span>
                     </header>
 
+                    @php
+                        $activePayCash = ($activeTrip['payment_method'] ?? 'pago_movil') === 'cash';
+                    @endphp
+                    <div id="driver-payment-method-badge" class="px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 {{ $activePayCash ? 'bg-amarillo-soft border-amarillo-sol text-on-warning' : 'bg-aqua-tint border-aqua-splash text-aqua-deep' }}">
+                        <span class="material-symbols-outlined text-[18px]">payments</span>
+                        <span id="driver-payment-method-text">
+                            {{ $activePayCash ? '💵 El pasajero canceló el Pago Móvil y pagará en EFECTIVO.' : '📱 Tus datos de Pago Móvil fueron enviados al pasajero.' }}
+                        </span>
+                    </div>
+
                     <div class="flex flex-col gap-2 text-sm p-3.5 rounded-2xl bg-light-surface-ivory border border-light-outline-variant">
                         <div class="flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-aqua-splash shrink-0"></span>
@@ -592,6 +602,22 @@ if (socketToken && typeof io !== 'undefined') {
             const txt = document.getElementById('driver-arrival-alert-text');
             if (txt && al.message) txt.textContent = al.message;
             if (box) box.classList.remove('hidden');
+        }
+    });
+    socket.on('trip:payment_method', (evt) => {
+        if (activeTrip && evt && evt.trip_id === activeTrip.id) {
+            const badge = document.getElementById('driver-payment-method-badge');
+            const txt = document.getElementById('driver-payment-method-text');
+            const isCash = evt.payment_method === 'cash';
+            if (badge) {
+                badge.className = 'px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ' +
+                    (isCash ? 'bg-amarillo-soft border-amarillo-sol text-on-warning' : 'bg-aqua-tint border-aqua-splash text-aqua-deep');
+            }
+            if (txt) {
+                txt.textContent = isCash
+                    ? '💵 El pasajero canceló el Pago Móvil y pagará en EFECTIVO.'
+                    : '📱 Tus datos de Pago Móvil fueron enviados al pasajero.';
+            }
         }
     });
 

@@ -10,7 +10,7 @@
     $cashShare = round(max(0, $totalUsd - $pmShare - $usdtShare), 2);
     $driverInitials = collect(explode(' ', trim($user['full_name'] ?? 'TG')))->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('');
     $shortId = strtoupper(substr($user['id'] ?? '01', 0, 4));
-    $wallet = session('driver_wallet', [
+    $wallet = $wallet ?? session('driver_wallet', [
         'banco' => 'Banco Banesco (0134)',
         'telefono' => $user['phone'] ?? '0414-7788990',
         'cedula' => 'V-18.442.119',

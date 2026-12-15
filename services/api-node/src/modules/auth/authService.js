@@ -444,7 +444,8 @@ export const authService = {
       let vehicle = null;
       if (user.role === 'driver') {
         const dpRes = await client.query(
-          `SELECT id, license_number, approval_status, is_online, rating_avg, rating_count, approved_at
+          `SELECT id, license_number, approval_status, is_online, rating_avg, rating_count, approved_at,
+                  pago_movil_bank, pago_movil_phone, pago_movil_cedula, usdt_email, binance_id
            FROM driver_profiles WHERE user_id = $1`,
           [userId]
         );
@@ -459,6 +460,59 @@ export const authService = {
         }
       }
       return { user, driver_profile: driverProfile, vehicle };
+    });
+  },
+
+  /**
+   * Billetera / Pago Móvil del conductor (persistido en driver_profiles)
+   */
+  async upsertDriverWallet(userId, { banco, telefono, cedula, usdt_email = null, binance_id = null }) {
+    const cleanBank = String(banco || '').trim();
+    const cleanPhone = String(telefono || '').trim();
+    const cleanCedula = String(cedula || '').trim().toUpperCase();
+    if (!cleanBank || !cleanPhone || !cleanCedula) {
+      const err = new Error('banco, telefono y cedula son obligatorios');
+      err.status = 422;
+      throw err;
+    }
+
+    return withTransaction(async (client) => {
+      const upd = await client.query(
+        `UPDATE driver_profiles
+         SET pago_movil_bank = $1,
+             pago_movil_phone = $2,
+             pago_movil_cedula = $3,
+             usdt_email = $4,
+             binance_id = $5,
+             updated_at = NOW()
+         WHERE user_id = $6
+         RETURNING id, user_id, license_number, approval_status, is_online, rating_avg, rating_count,
+                   pago_movil_bank, pago_movil_phone, pago_movil_cedula, usdt_email, binance_id`,
+        [
+          cleanBank.slice(0, 100),
+          cleanPhone.slice(0, 40),
+          cleanCedula.slice(0, 30),
+          usdt_email ? String(usdt_email).trim().slice(0, 180) : null,
+          binance_id ? String(binance_id).trim().slice(0, 60) : null,
+          userId,
+        ]
+      );
+      if (upd.rows.length === 0) {
+        const err = new Error('Perfil de conductor no encontrado');
+        err.status = 404;
+        throw err;
+      }
+      const dp = upd.rows[0];
+      return {
+        wallet: {
+          banco: dp.pago_movil_bank,
+          telefono: dp.pago_movil_phone,
+          cedula: dp.pago_movil_cedula,
+          usdt_email: dp.usdt_email || '',
+          binance_id: dp.binance_id || '',
+        },
+        driver_profile: dp,
+      };
     });
   },
 

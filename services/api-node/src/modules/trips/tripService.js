@@ -27,6 +27,18 @@ function assertTransition(currentStatus, nextStatus) {
   }
 }
 
+function buildDriverPagoMovil(row) {
+  if (!row || !row.driver_id) return null;
+  return {
+    bank: row.driver_pago_movil_bank || row.pago_movil_bank || 'Banco Banesco (0134)',
+    phone: row.driver_pago_movil_phone || row.pago_movil_phone || row.driver_phone || '0414-7788990',
+    cedula: row.driver_pago_movil_cedula || row.pago_movil_cedula || 'V-18.442.119',
+    driver_name: row.driver_name || 'Tu conductor',
+    amount_usd: Number(row.final_fare_usd ?? row.estimated_fare_usd ?? 0),
+    amount_ves: Number(row.final_fare_ves ?? row.estimated_fare_ves ?? 0),
+  };
+}
+
 export const tripService = {
   /**
    * CU-03: Crear solicitud de viaje (valida Venezuela 422, cotiza en Python,
@@ -185,8 +197,13 @@ export const tripService = {
   async acceptTrip(user, tripId) {
     const trip = await withTransaction(async (client) => {
       const dpRes = await client.query(
-        `SELECT dp.id, dp.approval_status, dp.is_online, v.id AS vehicle_id
+        `SELECT dp.id, dp.approval_status, dp.is_online,
+                dp.pago_movil_bank, dp.pago_movil_phone, dp.pago_movil_cedula,
+                u.full_name AS driver_name, u.phone AS driver_phone,
+                v.id AS vehicle_id, v.plate AS vehicle_plate, v.brand AS vehicle_brand,
+                v.model AS vehicle_model, v.color AS vehicle_color
          FROM driver_profiles dp
+         JOIN users u ON u.id = dp.user_id
          LEFT JOIN vehicles v ON v.driver_profile_id = dp.id AND v.is_active = TRUE
          WHERE dp.user_id = $1`,
         [user.id]
@@ -229,16 +246,35 @@ export const tripService = {
 
       const upd = await client.query(
         `UPDATE trips
-         SET status = 'accepted', driver_id = $1, vehicle_id = $2, accepted_at = NOW()
+         SET status = 'accepted',
+             driver_id = $1,
+             vehicle_id = $2,
+             payment_method = 'pago_movil',
+             pago_movil_dismissed = FALSE,
+             accepted_at = NOW()
          WHERE id = $3
          RETURNING *`,
         [user.id, dp.vehicle_id, tripId]
       );
-      return upd.rows[0];
+      const acceptedRow = {
+        ...upd.rows[0],
+        driver_name: dp.driver_name,
+        driver_phone: dp.driver_phone,
+        vehicle_plate: dp.vehicle_plate,
+        vehicle_brand: dp.vehicle_brand,
+        vehicle_model: dp.vehicle_model,
+        vehicle_color: dp.vehicle_color,
+        driver_pago_movil_bank: dp.pago_movil_bank,
+        driver_pago_movil_phone: dp.pago_movil_phone,
+        driver_pago_movil_cedula: dp.pago_movil_cedula,
+      };
+      acceptedRow.driver_pago_movil = buildDriverPagoMovil(acceptedRow);
+      return acceptedRow;
     });
 
     if (realtimeEmitter) {
       realtimeEmitter.emitTripStatus(trip);
+      realtimeEmitter.emitTripPagoMovil?.(trip);
     }
     return trip;
   },
@@ -600,6 +636,9 @@ export const tripService = {
                 p.full_name AS passenger_name, p.phone AS passenger_phone,
                 d.full_name AS driver_name, d.phone AS driver_phone,
                 dp.rating_avg AS driver_rating_avg,
+                dp.pago_movil_bank AS driver_pago_movil_bank,
+                dp.pago_movil_phone AS driver_pago_movil_phone,
+                dp.pago_movil_cedula AS driver_pago_movil_cedula,
                 v.plate AS vehicle_plate, v.brand AS vehicle_brand, v.model AS vehicle_model, v.color AS vehicle_color, v.year AS vehicle_year,
                 r.score AS rating_score, r.comment AS rating_comment
          FROM trips t
@@ -627,6 +666,7 @@ export const tripService = {
         err.status = 403;
         throw err;
       }
+      row.driver_pago_movil = buildDriverPagoMovil(row);
       return row;
     });
 
@@ -647,6 +687,9 @@ export const tripService = {
                 p.full_name AS passenger_name, p.phone AS passenger_phone,
                 d.full_name AS driver_name, d.phone AS driver_phone,
                 dp.rating_avg AS driver_rating_avg,
+                dp.pago_movil_bank AS driver_pago_movil_bank,
+                dp.pago_movil_phone AS driver_pago_movil_phone,
+                dp.pago_movil_cedula AS driver_pago_movil_cedula,
                 v.plate AS vehicle_plate, v.brand AS vehicle_brand, v.model AS vehicle_model, v.color AS vehicle_color
          FROM trips t
          JOIN users p ON p.id = t.passenger_id
@@ -658,7 +701,9 @@ export const tripService = {
          LIMIT 1`,
         [user.id]
       );
-      return res.rows[0] || null;
+      const row = res.rows[0] || null;
+      if (row) row.driver_pago_movil = buildDriverPagoMovil(row);
+      return row;
     });
 
     if (!trip) return { trip: null, last_position: null };
@@ -666,6 +711,59 @@ export const tripService = {
       ? await redisStore.getDriverLastPosition(trip.driver_id)
       : null;
     return { trip, last_position: lastPosition };
+  },
+
+  /**
+   * Cambiar método de pago del viaje (ej. cancelar mensaje de Pago Móvil indicando pago en efectivo)
+   */
+  async updateTripPaymentMethod(user, tripId, { payment_method }) {
+    const method = String(payment_method || '').trim().toLowerCase();
+    if (!['cash', 'pago_movil'].includes(method)) {
+      const err = new Error('payment_method inválido (permitidos: cash, pago_movil)');
+      err.status = 422;
+      throw err;
+    }
+
+    const updated = await withTransaction(async (client) => {
+      const tripRes = await client.query(`SELECT * FROM trips WHERE id = $1 FOR UPDATE`, [tripId]);
+      if (tripRes.rows.length === 0) {
+        const err = new Error('Viaje no encontrado');
+        err.status = 404;
+        throw err;
+      }
+      const row = tripRes.rows[0];
+      if (row.passenger_id !== user.id) {
+        const err = new Error('Solo el pasajero de este viaje puede cambiar el método de pago.');
+        err.status = 403;
+        throw err;
+      }
+      if (!['requested', 'accepted', 'in_progress'].includes(row.status)) {
+        const err = new Error('No se puede cambiar el método de pago de un viaje finalizado.');
+        err.status = 409;
+        throw err;
+      }
+
+      const upd = await client.query(
+        `UPDATE trips
+         SET payment_method = $1,
+             pago_movil_dismissed = $2,
+             updated_at = NOW()
+         WHERE id = $3
+         RETURNING *`,
+        [method, method === 'cash', tripId]
+      );
+      return upd.rows[0];
+    });
+
+    if (realtimeEmitter) {
+      realtimeEmitter.emitTripPaymentMethod?.(updated);
+    }
+
+    return {
+      trip: updated,
+      payment_method: updated.payment_method,
+      pago_movil_dismissed: Boolean(updated.pago_movil_dismissed),
+    };
   },
 
   /**

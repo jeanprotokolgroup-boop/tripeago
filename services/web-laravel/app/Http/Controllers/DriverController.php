@@ -96,19 +96,32 @@ class DriverController
     public function wallet(): View
     {
         $history = [];
-        try {
-            $histResp = $this->clients->node()->get('/api/trips/history?limit=50');
-            if ($histResp->successful()) {
-                $history = $histResp->json('trips', []);
-            }
-        } catch (\Throwable) {
-            // continuar
+        $wallet = session('driver_wallet', [
+            'banco' => 'Banco Banesco (0134)',
+            'telefono' => session('user.phone') ?: '0414-7788990',
+            'cedula' => 'V-18.442.119',
+            'usdt_email' => session('user.email') ?: '',
+            'binance_id' => '482910443',
+        ]);
+
+        $responses = $this->clients->parallel([
+            'history' => ['service' => 'node', 'path' => '/api/trips/history?limit=50'],
+            'wallet' => ['service' => 'node', 'path' => '/api/driver/wallet'],
+        ]);
+
+        if ($responses['history']) {
+            $history = $responses['history']->json('trips', []) ?? [];
+        }
+        if ($responses['wallet'] && is_array($responses['wallet']->json('wallet'))) {
+            $wallet = array_merge($wallet, $responses['wallet']->json('wallet'));
+            session(['driver_wallet' => $wallet]);
         }
 
         return view('driver.wallet', [
             'user' => session('user'),
             'driverProfile' => session('driver_profile'),
             'history' => $history,
+            'wallet' => $wallet,
         ]);
     }
 
@@ -122,8 +135,21 @@ class DriverController
             'binance_id' => ['nullable', 'string', 'max:60'],
         ]);
 
-        session(['driver_wallet' => $validated]);
-        return back()->with('success', 'Datos de Pago Móvil y USDT actualizados.');
+        try {
+            $resp = $this->clients->node()->put('/api/driver/wallet', $validated);
+            if (!$resp->successful()) {
+                return back()->with('error', ServiceClients::extractError($resp, 'No se pudieron guardar los datos de cobro.'));
+            }
+            if (is_array($resp->json('wallet'))) {
+                session(['driver_wallet' => $resp->json('wallet')]);
+            } else {
+                session(['driver_wallet' => $validated]);
+            }
+        } catch (\Throwable) {
+            return back()->with('error', 'Timeout guardando los datos de Pago Móvil.');
+        }
+
+        return back()->with('success', 'Datos de Pago Móvil y USDT guardados. Se enviarán automáticamente al pasajero cuando aceptes una carrerita.');
     }
 
     /** CU-09: Registrar o actualizar vehículo */
