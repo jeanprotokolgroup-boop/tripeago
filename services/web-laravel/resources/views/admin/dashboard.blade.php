@@ -142,7 +142,7 @@
         <article id="alertas" class="scroll-mt-24 bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col gap-3">
             <header class="flex items-center justify-between">
                 <h2 class="font-title font-bold text-base text-azul-caribe">Alertas recientes (trip_events)</h2>
-                <span class="text-xs font-bold text-error tabular-nums">{{ count($alerts) }} registradas</span>
+                <span class="text-xs font-bold text-error tabular-nums"><span id="admin-alert-counter">{{ count($alerts) }}</span> registradas</span>
             </header>
 
             <div id="admin-alerts-feed" class="flex flex-col gap-2.5 max-h-[340px] overflow-y-auto">
@@ -199,6 +199,9 @@
             </div>
         </article>
     </section>
+
+    <!-- Toast flotante de alertas en vivo (llegada al destino / anomalías) -->
+    <div id="admin-live-toast" class="hidden fixed top-20 right-4 z-[600] max-w-sm bg-light-surface rounded-2xl p-4 shadow-xl border-2"></div>
 </div>
 @endsection
 
@@ -504,7 +507,55 @@ if (socketToken && typeof io !== 'undefined') {
         }
     });
 
+    let adminToastTimer = null;
+    function showAdminToast(isArrival, title, body) {
+        const toast = document.getElementById('admin-live-toast');
+        if (!toast) return;
+        toast.className = `fixed top-20 right-4 z-[600] max-w-sm bg-light-surface rounded-2xl p-4 shadow-xl border-2 flex items-start gap-3 ${isArrival ? 'border-success' : 'border-rojo-gotrip'}`;
+        toast.innerHTML = `
+            <span class="w-10 h-10 rounded-full ${isArrival ? 'bg-success' : 'bg-rojo-cta'} text-blanco flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]">${isArrival ? 'flag' : 'warning'}</span>
+            </span>
+            <div class="min-w-0 flex-1">
+                <p class="text-xs font-extrabold uppercase ${isArrival ? 'text-success' : 'text-error'}">${escapeHtml(title)}</p>
+                <p class="text-xs text-light-on-surface mt-0.5">${escapeHtml(body)}</p>
+            </div>
+        `;
+        clearTimeout(adminToastTimer);
+        adminToastTimer = setTimeout(() => { toast.classList.add('hidden'); }, 9000);
+    }
+
+    socket.on('trip:status', (updated) => {
+        if (!updated || !updated.id) return;
+        if (updated.status === 'completed' || updated.status === 'cancelled') {
+            if (tripMarkers[updated.id]) {
+                map.removeLayer(tripMarkers[updated.id]);
+                delete tripMarkers[updated.id];
+            }
+            if (tripPlannedLines[updated.id]) {
+                map.removeLayer(tripPlannedLines[updated.id]);
+                delete tripPlannedLines[updated.id];
+            }
+            if (tripTrails[updated.id]) {
+                map.removeLayer(tripTrails[updated.id]);
+                delete tripTrails[updated.id];
+            }
+            delete fleetEntries[`trip:${updated.id}`];
+            renderFleetChips();
+
+            const row = document.querySelector(`tr[data-trip-row="${updated.id}"]`);
+            if (row) {
+                const badge = row.querySelector('td:nth-child(4) span');
+                if (badge) {
+                    badge.textContent = updated.status === 'completed' ? 'Completado' : 'Cancelado';
+                    badge.className = `inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${updated.status === 'completed' ? 'bg-aqua-soft text-aqua-deep' : 'bg-amarillo-soft text-error'}`;
+                }
+            }
+        }
+    });
+
     socket.on('admin:alert', (al) => {
+        const isArrival = al.event_type === 'trip_arrived';
         const empty = document.getElementById('empty-alerts');
         if (empty) empty.remove();
         const counter = document.getElementById('admin-alert-counter');
@@ -512,17 +563,25 @@ if (socketToken && typeof io !== 'undefined') {
 
         const feed = document.getElementById('admin-alerts-feed');
         const card = document.createElement('div');
-        card.className = 'p-3.5 rounded-xl bg-amarillo-soft border border-rojo-gotrip flex items-center justify-between gap-3';
+        card.className = isArrival
+            ? 'p-3.5 rounded-xl bg-aqua-tint border-2 border-success flex items-center justify-between gap-3'
+            : 'p-3.5 rounded-xl bg-amarillo-soft border border-rojo-gotrip flex items-center justify-between gap-3';
         card.innerHTML = `
             <div class="min-w-0">
                 <p class="text-[13px] font-bold text-azul-caribe tabular-nums">#TG-${String(al.trip_id || '').slice(0, 4).toUpperCase()} • EN VIVO</p>
                 <p class="text-xs text-light-on-surface">${escapeHtml(al.message)}</p>
             </div>
-            <span class="px-2.5 py-1 rounded-full bg-rojo-cta text-blanco text-[11px] font-bold whitespace-nowrap shrink-0">${escapeHtml(al.event_type)}</span>
+            <span class="px-2.5 py-1 rounded-full ${isArrival ? 'bg-success' : 'bg-rojo-cta'} text-blanco text-[11px] font-bold whitespace-nowrap shrink-0">${isArrival ? 'LLEGADA' : escapeHtml(al.event_type)}</span>
         `;
         feed.prepend(card);
 
-        if (al.lat && al.lng) {
+        showAdminToast(
+            isArrival,
+            isArrival ? 'Alerta de Llegada al Destino' : `Alerta en Ruta (${al.event_type})`,
+            al.message
+        );
+
+        if (!isArrival && al.lat && al.lng) {
             const trip = activeTripById[al.trip_id];
             upsertTripMarker(al.trip_id, al.lat, al.lng, `<strong>ALERTA: ${escapeHtml(al.event_type)}</strong><br>${escapeHtml(al.message)}`, {
                 isAlert: true,

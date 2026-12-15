@@ -61,6 +61,23 @@
             </form>
         </div>
 
+        <!-- Alerta de Llegada al Destino al culminar la carrera -->
+        @if (session('arrival_alert'))
+            @php $arr = session('arrival_alert'); @endphp
+            <div class="p-4 rounded-2xl bg-aqua-tint border-2 border-success shadow-sm flex items-start gap-3">
+                <span class="w-10 h-10 rounded-full bg-success text-blanco flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[22px]">flag</span>
+                </span>
+                <div class="min-w-0 flex-1 space-y-0.5">
+                    <p class="text-xs font-extrabold uppercase tracking-wide text-success">Alerta de Llegada al Destino</p>
+                    <p class="text-sm font-bold text-azul-caribe truncate">{{ $arr['destination'] ?? 'Destino alcanzado' }}</p>
+                    <p class="text-xs text-light-on-surface">
+                        Tarifa final: <strong class="tabular-nums">${{ $arr['final_usd'] }}</strong> (Bs. {{ $arr['final_ves'] }}) • Pasajero en pantalla de calificación y Central Admin notificado.
+                    </p>
+                </div>
+            </div>
+        @endif
+
         <!-- Tarjetas KPI del chofer (Figma 9) -->
         <section class="grid grid-cols-2 gap-3">
             <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 shadow-xs flex flex-col gap-1">
@@ -146,7 +163,12 @@
                             </div>
                         </div>
 
-                        <form method="POST" action="{{ route('driver.trips.complete', ['id' => $activeTrip['id']]) }}">
+                        <div id="driver-arrival-alert" class="hidden p-3.5 rounded-2xl bg-aqua-tint border-2 border-success flex items-center gap-3 text-xs text-aqua-deep font-semibold">
+                            <span class="material-symbols-outlined text-[22px] text-success shrink-0">flag</span>
+                            <span id="driver-arrival-alert-text">¡Llegaste al destino! Culminando la carrerita, notificando a Central Admin y enviando calificación al pasajero...</span>
+                        </div>
+
+                        <form id="driver-complete-trip-form" method="POST" action="{{ route('driver.trips.complete', ['id' => $activeTrip['id']]) }}">
                             @csrf
                             <button type="submit" class="w-full py-3.5 rounded-full bg-success hover:bg-aqua-deep text-blanco font-semibold text-[15px] shadow-sm cursor-pointer">
                                 ¡Llegamos! Completar viaje
@@ -332,6 +354,8 @@ let streetPath = activeTrip
 let streetReady = streetPath.length >= 3;
 let simDistanceMeters = 0;
 let simPaused = false;
+let simCompleting = false;
+let gpsIntervalId = null;
 let gpsMode = 'sim';
 let plannedLine = null;
 let traveledLine = null;
@@ -538,9 +562,23 @@ if (socketToken && typeof io !== 'undefined') {
     socket.on('trip:requested', () => {
         if (!activeTrip) window.location.reload();
     });
+    socket.on('trip:status', (updated) => {
+        if (activeTrip && updated.id === activeTrip.id && (updated.status !== activeTrip.status || updated.destination_address !== activeTrip.destination_address)) {
+            if (!simCompleting) window.location.reload();
+        }
+    });
+    socket.on('trip:arrived', (al) => {
+        if (activeTrip && al.trip_id === activeTrip.id) {
+            const box = document.getElementById('driver-arrival-alert');
+            const txt = document.getElementById('driver-arrival-alert-text');
+            if (txt && al.message) txt.textContent = al.message;
+            if (box) box.classList.remove('hidden');
+        }
+    });
 
     if (activeTrip && activeTrip.status === 'in_progress') {
-        setInterval(() => {
+        gpsIntervalId = setInterval(() => {
+            if (simCompleting) return;
             if (gpsMode === 'real') {
                 if (navigator.geolocation) {
                     navigator.geolocation.getCurrentPosition(
@@ -567,18 +605,19 @@ if (socketToken && typeof io !== 'undefined') {
     }
 }
 
+function showDriverArrivalBanner(msg) {
+    const box = document.getElementById('driver-arrival-alert');
+    const txt = document.getElementById('driver-arrival-alert-text');
+    if (txt && msg) txt.textContent = msg;
+    if (box) box.classList.remove('hidden');
+}
+
 function emitStreetStep() {
-    if (!activeTrip || activeTrip.status !== 'in_progress' || !routeUtils || streetPath.length < 2) return;
+    if (simCompleting || !activeTrip || activeTrip.status !== 'in_progress' || !routeUtils || streetPath.length < 2) return;
     const totalLen = Math.max(1, routeUtils.totalLengthMeters(streetPath));
     const stepMeters = Math.max(45, Math.min(110, totalLen / 32));
 
-    let prevDist = simDistanceMeters;
-    if (prevDist >= totalLen - 1) {
-        prevDist = 0;
-        simDistanceMeters = 0;
-        traveledLine?.setLatLngs([streetPath[0]]);
-    }
-
+    const prevDist = simDistanceMeters;
     const nextDist = Math.min(totalLen, prevDist + stepMeters);
     const cur = routeUtils.pointAtDistance(streetPath, nextDist);
     const segment = routeUtils.slicePolylineBetweenDistances(streetPath, prevDist, cur.distanceMeters);
@@ -586,12 +625,28 @@ function emitStreetStep() {
     simDistanceMeters = cur.distanceMeters;
     lastProj = cur;
 
-    routeUtils.animateMarker(driverMarker, segment, 2300);
+    routeUtils.animateMarker(driverMarker, segment, 2100);
     traveledLine?.setLatLngs(routeUtils.slicePolylineBetweenDistances(streetPath, 0, cur.distanceMeters));
     updateSimProgressLabel();
 
-    const speed = 34 + (Math.round(cur.distanceMeters / 40) % 14);
-    emitGpsPayload(cur.point[0], cur.point[1], speed, cur.heading, 'Simulador en calles');
+    const arrived = nextDist >= totalLen - 1;
+    const speed = arrived ? 0 : (34 + (Math.round(cur.distanceMeters / 40) % 14));
+    emitGpsPayload(cur.point[0], cur.point[1], speed, cur.heading, arrived ? '¡Llegada al destino!' : 'Simulador en calles');
+
+    if (arrived) {
+        simCompleting = true;
+        simPaused = true;
+        if (gpsIntervalId) {
+            clearInterval(gpsIntervalId);
+            gpsIntervalId = null;
+        }
+        const prog = document.getElementById('driver-sim-progress');
+        if (prog) prog.textContent = `100% • ${(totalLen / 1000).toFixed(1)} km (Destino alcanzado)`;
+        showDriverArrivalBanner('¡Llegaste al destino! Culminando la carrerita, notificando a Central Admin y enviando calificación al pasajero...');
+        setTimeout(() => {
+            document.getElementById('driver-complete-trip-form')?.submit();
+        }, 1200);
+    }
 }
 </script>
 @endpush

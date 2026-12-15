@@ -209,6 +209,34 @@ export function setupTelemetryGateway(httpServer) {
       }
       io.to('admins').emit('trip:status', trip);
     },
+    emitTripArrived(trip) {
+      const shortCode = `#TG-${String(trip.id || '').slice(0, 4).toUpperCase()}`;
+      const fareUsd = Number(trip.final_fare_usd ?? trip.estimated_fare_usd ?? 0).toFixed(2);
+      const fareVes = Number(trip.final_fare_ves ?? trip.estimated_fare_ves ?? 0).toFixed(2);
+      const arrivalAlert = {
+        id: `arrived-${trip.id}`,
+        trip_id: trip.id,
+        driver_id: trip.driver_id || null,
+        passenger_id: trip.passenger_id || null,
+        event_type: 'trip_arrived',
+        severity: 'low',
+        message: `Llegada al destino confirmada (${shortCode}): ${trip.destination_address || 'Destino'} • Tarifa final $${fareUsd} (Bs. ${fareVes})`,
+        lat: Number(trip.destination_lat ?? 0) || null,
+        lng: Number(trip.destination_lng ?? 0) || null,
+        destination_address: trip.destination_address || '',
+        final_fare_usd: Number(fareUsd),
+        final_fare_ves: Number(fareVes),
+        created_at: trip.completed_at || new Date().toISOString(),
+      };
+      io.to('admins').emit('admin:alert', arrivalAlert);
+      io.to(`trip:${trip.id}`).emit('trip:arrived', arrivalAlert);
+      if (trip.driver_id) {
+        io.to(`user:${trip.driver_id}`).emit('trip:arrived', arrivalAlert);
+      }
+      if (trip.passenger_id) {
+        io.to(`user:${trip.passenger_id}`).emit('trip:arrived', arrivalAlert);
+      }
+    },
     emitDriverAvailability(payload) {
       io.to('admins').emit('driver:availability', payload);
     },

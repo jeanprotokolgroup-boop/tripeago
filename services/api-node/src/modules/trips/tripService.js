@@ -349,6 +349,7 @@ export const tripService = {
 
     if (realtimeEmitter) {
       realtimeEmitter.emitTripStatus(trip);
+      realtimeEmitter.emitTripArrived?.(trip);
     }
     return { trip, summary };
   },

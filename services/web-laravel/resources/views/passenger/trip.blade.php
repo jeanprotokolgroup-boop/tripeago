@@ -187,6 +187,17 @@
         </section>
     </div>
 @else
+    <!-- Toast flotante de llegada al destino -->
+    <div id="passenger-arrival-toast" class="hidden fixed top-20 right-4 z-[600] max-w-sm bg-light-surface border-2 border-success rounded-2xl p-4 shadow-xl flex items-start gap-3">
+        <span class="w-10 h-10 rounded-full bg-success text-blanco flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[22px]">flag</span>
+        </span>
+        <div>
+            <p class="text-xs font-extrabold uppercase text-success">¡Llegaste a tu destino!</p>
+            <p class="text-xs text-light-on-surface mt-0.5">Cargando tu recibo final y la calificación de tu pana...</p>
+        </div>
+    </div>
+
     <!-- ====================================================================== -->
     <!-- PANTALLAS 4, 5 y 6 FIGMA: Buscando pana / Chofer en camino / En la vía -->
     <!-- ====================================================================== -->
@@ -551,17 +562,41 @@ if (document.getElementById('trip-live-map')) {
     }
 
     if (socketToken && typeof io !== 'undefined') {
+        let arrivalRedirectScheduled = false;
+        function handleTripArrivalRedirect() {
+            if (arrivalRedirectScheduled) return;
+            arrivalRedirectScheduled = true;
+            const toast = document.getElementById('passenger-arrival-toast');
+            if (toast) toast.classList.remove('hidden');
+            setTimeout(() => window.location.reload(), 650);
+        }
+
         const socket = io(wsUrl, { auth: { token: socketToken }, transports: ['websocket', 'polling'] });
         socket.on('connect', () => {
             const ind = document.getElementById('wss-indicator');
             if (ind) ind.textContent = '● WSS Activo';
-            socket.emit('trip:join', { trip_id: trip.id });
+            socket.emit('trip:join', { trip_id: trip.id }, (ack) => {
+                if (ack?.status && ack.status !== trip.status) {
+                    if (ack.status === 'completed') {
+                        handleTripArrivalRedirect();
+                    } else {
+                        window.location.reload();
+                    }
+                }
+            });
         });
         socket.on('trip:location', (pt) => {
             if (pt.trip_id === trip.id) updateDriverMarker(pt.lat, pt.lng, pt.speed_kmh);
         });
+        socket.on('trip:arrived', (al) => {
+            if (al && al.trip_id === trip.id) {
+                handleTripArrivalRedirect();
+            }
+        });
         socket.on('trip:status', (updated) => {
-            if (updated.id === trip.id && (updated.status !== trip.status || updated.destination_address !== trip.destination_address)) {
+            if (updated.id === trip.id && updated.status === 'completed') {
+                handleTripArrivalRedirect();
+            } else if (updated.id === trip.id && (updated.status !== trip.status || updated.destination_address !== trip.destination_address)) {
                 window.location.reload();
             }
         });

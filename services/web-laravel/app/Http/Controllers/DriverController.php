@@ -229,9 +229,18 @@ class DriverController
             return back()->with('error', ServiceClients::extractError($resp, 'No se pudo finalizar el viaje.'));
         }
 
-        $finalUsd = $resp->json('trip.final_fare_usd');
-        $finalVes = $resp->json('trip.final_fare_ves');
+        $finalUsd = number_format((float) $resp->json('trip.final_fare_usd'), 2);
+        $finalVes = number_format((float) $resp->json('trip.final_fare_ves'), 2);
+        $destAddr = (string) ($resp->json('trip.destination_address') ?? 'Destino');
+        $tripId = (string) ($resp->json('trip.id') ?? $id);
+
         return redirect()->route('driver.dashboard')
-            ->with('success', "¡Viaje completado! Tarifa final: \${$finalUsd} (Bs. {$finalVes}).");
+            ->with('arrival_alert', [
+                'trip_id' => $tripId,
+                'destination' => $destAddr,
+                'final_usd' => $finalUsd,
+                'final_ves' => $finalVes,
+            ])
+            ->with('success', "¡Llegada al destino confirmada! Viaje completado — Tarifa final: \${$finalUsd} (Bs. {$finalVes}). Pasajero notificado para calificar y alerta enviada a Central Admin.");
     }
 }
