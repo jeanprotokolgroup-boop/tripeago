@@ -42,9 +42,9 @@
                     <span class="material-symbols-outlined text-[22px]">assignment_late</span>
                 </span>
                 <div class="min-w-0">
-                    <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Alerta de Documentación y Actualización por Aprobar</p>
+                    <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Alerta de Solicitud Pendiente por Aprobar (Documentación / Vehículo)</p>
                     <p class="text-xs text-light-on-surface">
-                        Hay <strong>{{ $pendingDrivers->count() }}</strong> conductor(es) en estatus pendiente (registro nuevo o cambio de tipo/datos de vehículo) esperando revisión y aprobación.
+                        Hay <strong>{{ $pendingDrivers->count() }}</strong> conductor(es) con ruedo suspendido por registro nuevo o modificación en los datos de su vehículo, esperando revisión de documentos y aprobación.
                     </p>
                 </div>
             </div>

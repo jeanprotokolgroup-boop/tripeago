@@ -83,6 +83,7 @@ router.put('/driver/vehicle', verifyJwt, requireRole('driver'), async (req, res,
       driver_profile: data.driver_profile,
       suspended_for_approval: data.suspended_for_approval,
       previous_category: data.previous_category,
+      changed_fields: data.changed_fields,
     });
   } catch (err) {
     next(err);

@@ -541,7 +541,7 @@ export const authService = {
         [userId]
       );
       if (activeTripRes.rows.length > 0) {
-        const err = new Error('No puedes cambiar el tipo de vehículo mientras tienes una carrerita activa.');
+        const err = new Error('No puedes modificar los datos del vehículo mientras tienes una carrerita activa.');
         err.status = 409;
         throw err;
       }
@@ -552,11 +552,20 @@ export const authService = {
       );
       const existing = existingRes.rows[0] || null;
       const previousCategory = existing?.category || null;
-      const requiresApproval = !existing
-        || existing.category !== category
-        || existing.plate !== normalizedPlate
-        || existing.brand !== cleanBrand
-        || existing.model !== cleanModel;
+
+      let changedFields = [];
+      if (!existing) {
+        changedFields = ['Registro inicial de vehículo'];
+      } else {
+        if (existing.category !== category) changedFields.push('Categoría');
+        if (String(existing.plate || '').trim().toUpperCase() !== normalizedPlate) changedFields.push('Placa');
+        if (String(existing.brand || '').trim().toLowerCase() !== cleanBrand.toLowerCase()) changedFields.push('Marca');
+        if (String(existing.model || '').trim().toLowerCase() !== cleanModel.toLowerCase()) changedFields.push('Modelo');
+        if (Number(existing.year) !== Number(year)) changedFields.push('Año');
+        if (String(existing.color || '').trim().toLowerCase() !== cleanColor.toLowerCase()) changedFields.push('Color');
+        if (Number(existing.seats) !== Number(seats)) changedFields.push('Puestos');
+      }
+      const requiresApproval = !existing || changedFields.length > 0;
 
       let vehicle;
       if (existing) {
@@ -608,6 +617,7 @@ export const authService = {
         driver_profile: updatedProfile,
         suspended_for_approval: requiresApproval,
         previous_category: previousCategory,
+        changed_fields: changedFields,
         driver_name: dp.full_name,
         license_number: dp.license_number,
       };
@@ -623,6 +633,7 @@ export const authService = {
         driver_name: result.driver_name,
         license_number: result.license_number,
         previous_category: result.previous_category,
+        changed_fields: result.changed_fields,
         category,
         plate: normalizedPlate,
         brand: cleanBrand,

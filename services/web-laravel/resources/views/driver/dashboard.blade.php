@@ -68,9 +68,9 @@
                     <span class="material-symbols-outlined text-[20px]">assignment_late</span>
                 </span>
                 <div class="min-w-0 flex-1 space-y-0.5">
-                    <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Estatus Suspendido Temporalmente</p>
+                    <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Ruedo Suspendido — Presenta tus documentos ante Administración</p>
                     <p class="text-xs text-light-on-surface leading-snug">
-                        {{ session('warning_suspension') ?? 'Tu cuenta está pendiente de aprobación documental por Central Admin. No podrás activarte en el ruedo hasta ser aprobado.' }}
+                        {{ session('warning_suspension') ?? 'Tu cuenta permanece suspendida hasta presentar los documentos del cambio ante la Administración y recibir aprobación. No podrás activarte en el ruedo hasta ser aprobado.' }}
                     </p>
                 </div>
             </div>
@@ -280,7 +280,7 @@
                     </select>
                 </div>
                 <div class="col-span-2 px-3 py-2 rounded-xl bg-amarillo-soft/70 border border-amarillo-sol/60 text-[11px] text-on-warning font-medium">
-                    Cambiar la categoría o placa/marca/modelo suspende temporalmente tu estatus hasta que el Administrador apruebe la actualización documental.
+                    Cualquier cambio en los datos del vehículo (categoría, placa, marca, modelo, año, color o puestos) suspenderá tu ruedo automáticamente hasta presentar los documentos del cambio ante Administración y recibir aprobación.
                 </div>
                 <div>
                     <label class="font-semibold text-azul-caribe">Marca</label>

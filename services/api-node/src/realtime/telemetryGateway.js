@@ -329,18 +329,26 @@ export function setupTelemetryGateway(httpServer) {
         comfort: 'Full Equipo',
         xl: 'Camionetón',
       };
-      const prevLbl = info.previous_category ? (catLabels[info.previous_category] || info.previous_category) : 'Nuevo registro';
       const newLbl = catLabels[info.category] || info.category;
+      const changedFieldsText = Array.isArray(info.changed_fields) && info.changed_fields.length > 0
+        ? info.changed_fields.join(', ')
+        : 'Datos del vehículo';
       const docAlert = {
         id: `doc-review-${info.driver_id}-${Date.now()}`,
         trip_id: null,
         driver_id: info.driver_id,
         driver_name: info.driver_name || 'Conductor',
+        license_number: info.license_number || '',
         event_type: 'driver_doc_review',
         severity: 'high',
-        message: `Documentación y actualización por aprobar: ${info.driver_name || 'Conductor'} cambió su vehículo (${prevLbl} → ${newLbl} • ${info.brand} ${info.model} ${info.plate}). Estatus suspendido hasta aprobación.`,
+        message: `Solicitud pendiente por aprobar: ${info.driver_name || 'Conductor'} modificó datos de su vehículo (${changedFieldsText} • ${info.brand} ${info.model} ${info.plate} - ${newLbl}). Ruedo suspendido hasta presentar documentos y recibir aprobación.`,
         previous_category: info.previous_category,
+        changed_fields: info.changed_fields || [],
         category: info.category,
+        brand: info.brand || '',
+        model: info.model || '',
+        year: info.year || null,
+        color: info.color || '',
         plate: info.plate,
         created_at: new Date().toISOString(),
       };

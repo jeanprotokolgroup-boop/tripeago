@@ -29,9 +29,9 @@
                 <span class="material-symbols-outlined text-[22px]">assignment_late</span>
             </span>
             <div class="min-w-0 flex-1 space-y-0.5">
-                <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Estatus Suspendido Temporalmente — Pendiente de Aprobación</p>
+                <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Ruedo Suspendido — Presenta tus documentos ante Administración</p>
                 <p class="text-xs text-light-on-surface leading-snug">
-                    {{ session('warning_suspension') ?? 'Tu cuenta permanece suspendida hasta que el Administrador revise y apruebe tu vehículo y documentación.' }}
+                    {{ session('warning_suspension') ?? 'Tu cuenta permanece suspendida hasta presentar los documentos del cambio ante la Administración y recibir aprobación.' }}
                 </p>
             </div>
         </div>
@@ -113,7 +113,7 @@
                         <option value="xl" {{ ($vehicle['category'] ?? '') === 'xl' ? 'selected' : '' }}>SUV / Camioneta (Camionetón)</option>
                         <option value="moto" {{ ($vehicle['category'] ?? '') === 'moto' ? 'selected' : '' }}>Motocicleta (Moto Al Tiro)</option>
                     </select>
-                    <span class="text-[11px] font-medium text-on-warning">Cambiar el tipo de vehículo o placa suspende tu estatus hasta aprobación del Administrador.</span>
+                    <span class="text-[11px] font-medium text-on-warning">Cualquier cambio en los datos del vehículo (categoría, placa, marca, modelo, año, color o puestos) suspenderá tu ruedo automáticamente hasta presentar los documentos del cambio ante Administración y recibir aprobación.</span>
                 </label>
 
                 <label class="flex flex-col gap-1.5">

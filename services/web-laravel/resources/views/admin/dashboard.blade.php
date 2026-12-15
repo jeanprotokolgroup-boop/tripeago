@@ -30,29 +30,28 @@
         </div>
     </div>
 
-    @if ($pendingDrivers->count() > 0)
-        <div id="admin-pending-doc-banner" class="p-4 rounded-2xl bg-amarillo-soft border-2 border-amarillo-sol shadow-xs flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-start gap-3 min-w-0">
-                <span class="w-10 h-10 rounded-full bg-amarillo-sol text-on-warning flex items-center justify-center shrink-0">
-                    <span class="material-symbols-outlined text-[22px]">assignment_late</span>
-                </span>
-                <div class="min-w-0">
-                    <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Alerta de Documentación y Actualización por Aprobar</p>
-                    <p class="text-xs text-light-on-surface">
-                        Tienes <strong>{{ $pendingDrivers->count() }}</strong> conductor(es) con vehículo o actualización pendiente de revisión para habilitar su estatus.
-                    </p>
-                </div>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-                <a href="#conductores" class="px-3.5 py-1.5 rounded-full bg-light-surface border border-amarillo-sol text-azul-caribe text-xs font-bold hover:bg-aqua-tint">
-                    Ver aquí abajo
-                </a>
-                <a href="{{ route('admin.conductores') }}" class="px-3.5 py-1.5 rounded-full bg-rojo-cta hover:bg-rojo-gotrip text-blanco text-xs font-bold">
-                    Ir a Conductores →
-                </a>
+    <div id="admin-pending-doc-banner" class="{{ $pendingDrivers->count() > 0 ? '' : 'hidden' }} p-4 rounded-2xl bg-amarillo-soft border-2 border-amarillo-sol shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0">
+            <span class="w-10 h-10 rounded-full bg-amarillo-sol text-on-warning flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px]">assignment_late</span>
+            </span>
+            <div class="min-w-0">
+                <p class="text-xs font-extrabold uppercase tracking-wide text-on-warning">Alerta de Solicitud Pendiente por Aprobar (Documentación / Vehículo)</p>
+                <p class="text-xs text-light-on-surface">
+                    Tienes <strong id="admin-pending-doc-count">{{ $pendingDrivers->count() }}</strong> conductor(es) con vehículo o modificación pendiente de revisión documental para habilitar su ruedo.
+                    <span id="admin-pending-doc-detail" class="font-semibold text-azul-caribe"></span>
+                </p>
             </div>
         </div>
-    @endif
+        <div class="flex items-center gap-2 shrink-0">
+            <a href="#conductores" class="px-3.5 py-1.5 rounded-full bg-light-surface border border-amarillo-sol text-azul-caribe text-xs font-bold hover:bg-aqua-tint">
+                Ver aquí abajo
+            </a>
+            <a href="{{ route('admin.conductores') }}" class="px-3.5 py-1.5 rounded-full bg-rojo-cta hover:bg-rojo-gotrip text-blanco text-xs font-bold">
+                Ir a Conductores →
+            </a>
+        </div>
+    </div>
 
     <!-- Tarjetas KPI fieles a Figma 10 -->
     <section class="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
@@ -88,9 +87,9 @@
                 <span class="material-symbols-outlined text-error text-[22px]">warning</span>
             </div>
             <div class="flex items-baseline justify-between gap-2">
-                <span id="admin-alert-counter" class="font-display text-4xl font-extrabold text-error tabular-nums">{{ $alertMetrics['total_alerts'] ?? count($alerts) }}</span>
+                <span id="admin-kpi-alert-counter" class="font-display text-4xl font-extrabold text-error tabular-nums">{{ ($alertMetrics['total_alerts'] ?? count($alerts)) + $pendingDrivers->count() }}</span>
                 <span class="text-[13px] font-semibold text-error tabular-nums">
-                    {{ $alertMetrics['speeding_alerts'] ?? 0 }} pata al fondo • {{ $alertMetrics['signal_loss_alerts'] ?? 0 }} sin GPS
+                    <span id="admin-kpi-pending-count">{{ $pendingDrivers->count() }}</span> por aprobar • {{ $alertMetrics['speeding_alerts'] ?? 0 }} pata al fondo • {{ $alertMetrics['signal_loss_alerts'] ?? 0 }} sin GPS
                 </span>
             </div>
         </article>
@@ -166,7 +165,7 @@
         <article id="alertas" class="scroll-mt-24 bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col gap-3">
             <header class="flex items-center justify-between">
                 <h2 class="font-title font-bold text-base text-azul-caribe">Alertas recientes (trip_events)</h2>
-                <span class="text-xs font-bold text-error tabular-nums"><span id="admin-alert-counter">{{ count($alerts) + $pendingDrivers->count() }}</span> registradas</span>
+                <span class="text-xs font-bold text-error tabular-nums"><span id="admin-feed-alert-counter">{{ count($alerts) + $pendingDrivers->count() }}</span> registradas</span>
             </header>
 
             <div id="admin-alerts-feed" class="flex flex-col gap-2.5 max-h-[340px] overflow-y-auto">
@@ -210,12 +209,12 @@
         <article id="conductores" class="scroll-mt-24 bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col gap-3">
             <header class="flex items-center justify-between">
                 <h2 class="font-title font-bold text-base text-azul-caribe">Panas por aprobar</h2>
-                <a href="{{ route('admin.conductores') }}" class="text-xs font-semibold text-azul-caribe hover:underline tabular-nums">{{ $pendingDrivers->count() }} pendientes • Ver todos →</a>
+                <a href="{{ route('admin.conductores') }}" class="text-xs font-semibold text-azul-caribe hover:underline tabular-nums"><span id="admin-pending-drivers-count">{{ $pendingDrivers->count() }}</span> pendientes • Ver todos →</a>
             </header>
 
-            <div class="flex flex-col gap-2.5 max-h-[340px] overflow-y-auto">
+            <div id="admin-pending-drivers-list" class="flex flex-col gap-2.5 max-h-[340px] overflow-y-auto">
                 @forelse ($pendingDrivers as $d)
-                    <div class="p-3.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant flex flex-wrap items-center justify-between gap-3">
+                    <div data-pending-driver-id="{{ $d['user_id'] }}" class="p-3.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant flex flex-wrap items-center justify-between gap-3">
                         <div class="min-w-0">
                             <p class="text-[13px] font-semibold text-azul-caribe">{{ $d['full_name'] }}</p>
                             <p class="text-xs text-light-on-surface-variant tabular-nums">
@@ -236,7 +235,7 @@
                         </div>
                     </div>
                 @empty
-                    <p class="text-xs text-light-on-surface-variant text-center py-6">Todos los conductores están revisados. <a href="{{ route('admin.conductores') }}" class="text-azul-caribe font-semibold underline">Ver flota completa</a></p>
+                    <p id="empty-pending-drivers" class="text-xs text-light-on-surface-variant text-center py-6">Todos los conductores están revisados. <a href="{{ route('admin.conductores') }}" class="text-azul-caribe font-semibold underline">Ver flota completa</a></p>
                 @endforelse
             </div>
         </article>
@@ -583,8 +582,64 @@ if (socketToken && typeof io !== 'undefined') {
     }
 
     socket.on('driver:pending_approval', (al) => {
-        if (al?.driver_id) {
-            removeDriverMarker(al.driver_id);
+        if (!al?.driver_id) return;
+        removeDriverMarker(al.driver_id);
+
+        const banner = document.getElementById('admin-pending-doc-banner');
+        if (banner) banner.classList.remove('hidden');
+
+        const detailEl = document.getElementById('admin-pending-doc-detail');
+        if (detailEl && al.driver_name) {
+            const changedTxt = Array.isArray(al.changed_fields) && al.changed_fields.length > 0
+                ? al.changed_fields.join(', ')
+                : 'Datos del vehículo';
+            detailEl.textContent = `Última solicitud: ${al.driver_name} (${changedTxt} • ${al.plate || ''}).`;
+        }
+
+        const list = document.getElementById('admin-pending-drivers-list');
+        if (list) {
+            const existingRow = list.querySelector(`[data-pending-driver-id="${CSS.escape(String(al.driver_id))}"]`);
+            if (!existingRow) {
+                const emptyRow = document.getElementById('empty-pending-drivers');
+                if (emptyRow) emptyRow.remove();
+
+                ['admin-pending-doc-count', 'admin-pending-drivers-count', 'admin-kpi-pending-count'].forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el) el.textContent = String(Number(el.textContent || 0) + 1);
+                });
+
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                const approvalUrl = `/admin/drivers/${encodeURIComponent(String(al.driver_id))}/approval`;
+                const changedFieldsBadge = Array.isArray(al.changed_fields) && al.changed_fields.length > 0
+                    ? ` • Cambio: ${escapeHtml(al.changed_fields.join(', '))}`
+                    : '';
+                const row = document.createElement('div');
+                row.setAttribute('data-pending-driver-id', String(al.driver_id));
+                row.className = 'p-3.5 rounded-xl bg-amarillo-soft/60 border border-amarillo-sol flex flex-wrap items-center justify-between gap-3';
+                row.innerHTML = `
+                    <div class="min-w-0">
+                        <p class="text-[13px] font-semibold text-azul-caribe">${escapeHtml(al.driver_name || 'Conductor')}</p>
+                        <p class="text-xs text-light-on-surface-variant tabular-nums">
+                            Lic. ${escapeHtml(al.license_number || 'N/A')} • ${escapeHtml(`${al.brand || ''} ${al.model || ''}`.trim())} (${escapeHtml(al.plate || '')})${changedFieldsBadge}
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <form method="POST" action="${approvalUrl}">
+                            <input type="hidden" name="_token" value="${escapeHtml(csrfToken)}">
+                            <input type="hidden" name="_method" value="PATCH">
+                            <input type="hidden" name="approval_status" value="approved">
+                            <button type="submit" class="px-4 py-1.5 rounded-full bg-success hover:bg-aqua-deep text-blanco text-xs font-semibold cursor-pointer">¡Aprobar!</button>
+                        </form>
+                        <form method="POST" action="${approvalUrl}">
+                            <input type="hidden" name="_token" value="${escapeHtml(csrfToken)}">
+                            <input type="hidden" name="_method" value="PATCH">
+                            <input type="hidden" name="approval_status" value="rejected">
+                            <button type="submit" class="px-3 py-1.5 rounded-full border border-rojo-gotrip text-error text-xs font-semibold hover:bg-amarillo-soft cursor-pointer">Rechazar</button>
+                        </form>
+                    </div>
+                `;
+                list.prepend(row);
+            }
         }
     });
 
@@ -622,8 +677,10 @@ if (socketToken && typeof io !== 'undefined') {
         const isDocReview = al.event_type === 'driver_doc_review';
         const empty = document.getElementById('empty-alerts');
         if (empty) empty.remove();
-        const counter = document.getElementById('admin-alert-counter');
-        if (counter) counter.textContent = String(Number(counter.textContent || 0) + 1);
+        const kpiCounter = document.getElementById('admin-kpi-alert-counter');
+        if (kpiCounter) kpiCounter.textContent = String(Number(kpiCounter.textContent || 0) + 1);
+        const feedCounter = document.getElementById('admin-feed-alert-counter');
+        if (feedCounter) feedCounter.textContent = String(Number(feedCounter.textContent || 0) + 1);
 
         const feed = document.getElementById('admin-alerts-feed');
         const card = document.createElement('div');

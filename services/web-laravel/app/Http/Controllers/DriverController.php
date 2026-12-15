@@ -155,9 +155,14 @@ class DriverController
         }
 
         if ($resp->json('suspended_for_approval')) {
+            $changedFields = $resp->json('changed_fields', []);
+            $fieldsLabel = is_array($changedFields) && $changedFields !== []
+                ? ' (' . implode(', ', $changedFields) . ')'
+                : '';
+
             return back()->with(
                 'warning_suspension',
-                'Actualizaste tu tipo de vehículo o datos clave. Tu estatus quedó suspendido temporalmente (Pendiente) hasta la aprobación documental del Administrador. Se envió una alerta a Central Admin.'
+                "Realizaste cambios en los datos de tu vehículo{$fieldsLabel}. Tu ruedo ha sido suspendido automáticamente hasta presentar los documentos del cambio ante la Administración y recibir aprobación. Se activó una alerta de solicitud pendiente para el Administrador."
             );
         }
 
