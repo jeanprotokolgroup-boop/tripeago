@@ -2,9 +2,14 @@ import { Router } from 'express';
 import { requireInternalKey } from '../middleware/auth.js';
 
 let ioRef = null;
+let sessionEventHandler = null;
 
 export function bindAlertSocketIo(io) {
   ioRef = io;
+}
+
+export function bindSessionEventHandler(handler) {
+  sessionEventHandler = handler;
 }
 
 /**
@@ -58,4 +63,22 @@ alertRouter.post('/internal/alerts', requireInternalKey, (req, res) => {
     room: 'admins',
     alert: alertPayload,
   });
+});
+
+alertRouter.post('/internal/auth/session-event', requireInternalKey, async (req, res) => {
+  const payload = req.body || {};
+  if (!payload.type || !payload.user_id) {
+    return res.status(422).json({
+      error: 'type y user_id son obligatorios',
+      code: 'INVALID_SESSION_EVENT',
+    });
+  }
+  if (sessionEventHandler) {
+    try {
+      await sessionEventHandler(payload);
+    } catch {
+      // No fallar por desconexiones en tránsito
+    }
+  }
+  return res.status(202).json({ dispatched: true, type: payload.type });
 });

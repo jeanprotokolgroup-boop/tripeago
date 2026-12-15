@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 class AuthController extends Controller
 {
@@ -17,6 +18,36 @@ class AuthController extends Controller
         private readonly JwtTokenService $jwt,
         private readonly AuditLogger $audit,
     ) {
+    }
+
+    private function roleLabel(string $role): string
+    {
+        return match ($role) {
+            'driver' => 'Conductor',
+            'admin' => 'Administrador',
+            default => 'Pasajero',
+        };
+    }
+
+    private function notifyNodeSessionEvent(array $payload): void
+    {
+        $nodeUrl = rtrim((string) config('services.node_api.url', ''), '/');
+        $internalKey = (string) config('services.tripeago.internal_key', '');
+        if ($nodeUrl === '' || $internalKey === '') {
+            return;
+        }
+
+        try {
+            Http::timeout(1.2)
+                ->connectTimeout(0.8)
+                ->withHeaders([
+                    'Accept' => 'application/json',
+                    'X-Internal-Key' => $internalKey,
+                ])
+                ->post("{$nodeUrl}/internal/auth/session-event", $payload);
+        } catch (\Throwable) {
+            // No bloquear la operación de auth si Node está reiniciando
+        }
     }
 
     /**
@@ -46,6 +77,10 @@ class AuthController extends Controller
 
         $normalizedEmail = mb_strtolower($email);
         $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+        $sessionId = $this->jwt->generateSessionId();
+        $ttl = max(60, (int) config('services.tripeago.jwt_ttl_seconds', 28800));
+        $clientIp = substr((string) ($request->ip() ?? ''), 0, 64) ?: null;
+        $userAgent = substr((string) ($request->userAgent() ?? ''), 0, 255) ?: null;
 
         try {
             $created = DB::transaction(function () use (
@@ -54,15 +89,23 @@ class AuthController extends Controller
                 $fullName,
                 $phone,
                 $role,
-                $licenseNumber
+                $licenseNumber,
+                $sessionId,
+                $ttl,
+                $clientIp,
+                $userAgent
             ) {
                 $cleanPhone = is_string($phone) && trim($phone) !== '' ? trim($phone) : null;
 
                 $user = DB::selectOne(
-                    'INSERT INTO users (email, password_hash, full_name, phone, role)
-                     VALUES (?, ?, ?, ?, ?)
+                    'INSERT INTO users (
+                        email, password_hash, full_name, phone, role,
+                        active_session_id, active_session_started_at, active_session_expires_at,
+                        active_session_ip, active_session_user_agent
+                     )
+                     VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW() + make_interval(secs => ?::int), ?, ?)
                      RETURNING id, email, full_name, phone, role, avatar_url, is_active, created_at',
-                    [$normalizedEmail, $passwordHash, $fullName, $cleanPhone, $role]
+                    [$normalizedEmail, $passwordHash, $fullName, $cleanPhone, $role, $sessionId, $ttl, $clientIp, $userAgent]
                 );
 
                 $driverProfile = null;
@@ -90,24 +133,30 @@ class AuthController extends Controller
             throw $e;
         }
 
-        $token = $this->jwt->issueUserToken($created['user']);
+        $token = $this->jwt->issueUserToken($created['user'], $sessionId, $ttl);
 
         $this->audit->record($request, 'auth.register', 'user', $created['user']['id'], 'success', $created['user']['id']);
 
         return response()->json([
             'token' => $token,
+            'session_id' => $sessionId,
             'user' => $created['user'],
             'driver_profile' => $created['driver_profile'],
         ], 201);
     }
 
     /**
-     * CU-01: Inicio de sesión con rate limit en caché + bcrypt + JWT HS256 compartido.
+     * CU-01: Inicio de sesión con rate limit en caché + bcrypt + JWT HS256 + sesión única activa por correo y rol.
      */
     public function login(Request $request): JsonResponse
     {
         $email = trim((string) $request->input('email', ''));
         $password = (string) $request->input('password', '');
+        $requestedRole = trim((string) $request->input('role', ''));
+        $forceSession = filter_var(
+            $request->input('force_session', $request->input('replace_session', false)),
+            FILTER_VALIDATE_BOOLEAN
+        );
 
         if ($email === '' || $password === '') {
             return response()->json(['error' => 'email y password son requeridos'], 422);
@@ -126,18 +175,63 @@ class AuthController extends Controller
             ], 429);
         }
 
-        $result = DB::transaction(function () use ($normalizedEmail) {
+        $newSessionId = $this->jwt->generateSessionId();
+        $ttl = max(60, (int) config('services.tripeago.jwt_ttl_seconds', 28800));
+        $clientIp = substr((string) ($request->ip() ?? ''), 0, 64) ?: null;
+        $userAgent = substr((string) ($request->userAgent() ?? ''), 0, 255) ?: null;
+
+        $outcome = DB::transaction(function () use (
+            $normalizedEmail,
+            $password,
+            $requestedRole,
+            $forceSession,
+            $newSessionId,
+            $ttl,
+            $clientIp,
+            $userAgent
+        ) {
             $user = DB::selectOne(
-                'SELECT id, email, password_hash, full_name, phone, role, avatar_url, is_active
+                'SELECT id, email, password_hash, full_name, phone, role, avatar_url, is_active,
+                        active_session_id, active_session_started_at, active_session_expires_at,
+                        active_session_ip, active_session_user_agent,
+                        (active_session_id IS NOT NULL
+                         AND active_session_expires_at IS NOT NULL
+                         AND active_session_expires_at > NOW()) AS has_active_session
                  FROM users
-                 WHERE email = ?
-                 LIMIT 1',
+                 WHERE LOWER(email) = ?
+                 LIMIT 1
+                 FOR UPDATE',
                 [$normalizedEmail]
             );
 
-            if (! $user) {
-                return null;
+            if (! $user || ! password_verify($password, (string) ($user->password_hash ?? ''))) {
+                return ['status' => 'invalid_credentials'];
             }
+
+            if (! ($user->is_active ?? false)) {
+                return ['status' => 'inactive'];
+            }
+
+            if ($requestedRole !== '' && mb_strtolower($requestedRole) !== (string) $user->role) {
+                return ['status' => 'role_mismatch', 'user' => (array) $user];
+            }
+
+            $hasActiveSession = (bool) ($user->has_active_session ?? false);
+            if ($hasActiveSession && ! $forceSession) {
+                return ['status' => 'active_session_exists', 'user' => (array) $user];
+            }
+
+            DB::update(
+                'UPDATE users
+                 SET active_session_id = ?,
+                     active_session_started_at = NOW(),
+                     active_session_expires_at = NOW() + make_interval(secs => ?::int),
+                     active_session_ip = ?,
+                     active_session_user_agent = ?,
+                     updated_at = NOW()
+                 WHERE id = ?',
+                [$newSessionId, $ttl, $clientIp, $userAgent, $user->id]
+            );
 
             $driverProfile = null;
             $vehicle = null;
@@ -161,17 +255,16 @@ class AuthController extends Controller
             }
 
             return [
+                'status' => 'ok',
+                'replaced' => $hasActiveSession && $forceSession,
+                'previous_session_id' => $user->active_session_id,
                 'user' => (array) $user,
                 'driver_profile' => $driverProfile ? (array) $driverProfile : null,
                 'vehicle' => $vehicle ? (array) $vehicle : null,
             ];
         });
 
-        $passwordValid = $result !== null
-            && isset($result['user']['password_hash'])
-            && password_verify($password, (string) $result['user']['password_hash']);
-
-        if (! $result || ! $passwordValid) {
+        if ($outcome['status'] === 'invalid_credentials') {
             $newCount = $attempts + 1;
             Cache::put($rateKey, $newCount, now()->addSeconds($lockTtl));
 
@@ -187,27 +280,106 @@ class AuthController extends Controller
             ], 401);
         }
 
-        if (! ($result['user']['is_active'] ?? false)) {
+        if ($outcome['status'] === 'inactive') {
             return response()->json([
                 'error' => 'Tu cuenta se encuentra desactivada. Contacta a soporte.',
                 'code' => 'USER_INACTIVE',
             ], 403);
         }
 
+        if ($outcome['status'] === 'role_mismatch') {
+            return response()->json([
+                'error' => 'El rol indicado no coincide con el rol asignado a este correo.',
+                'code' => 'ROLE_MISMATCH',
+            ], 403);
+        }
+
         Cache::forget($rateKey);
 
-        $safeUser = $result['user'];
-        unset($safeUser['password_hash']);
+        if ($outcome['status'] === 'active_session_exists') {
+            $u = $outcome['user'];
+            $roleLabel = $this->roleLabel((string) $u['role']);
 
-        $token = $this->jwt->issueUserToken($safeUser);
+            $this->audit->record($request, 'auth.login.blocked_active_session', 'user', (string) $u['id'], 'blocked', (string) $u['id']);
 
-        $this->audit->record($request, 'auth.login', 'user', $safeUser['id'], 'success', $safeUser['id']);
+            $this->notifyNodeSessionEvent([
+                'type' => 'duplicate_login_attempt',
+                'user_id' => $u['id'],
+                'email' => $u['email'],
+                'role' => $u['role'],
+                'role_label' => $roleLabel,
+                'attempted_ip' => $clientIp,
+                'attempted_at' => now()->toIso8601String(),
+            ]);
+
+            return response()->json([
+                'error' => "Ya existe una sesión activa abierta para {$u['email']} ({$roleLabel}). Cierra la sesión anterior para iniciar una nueva.",
+                'code' => 'ACTIVE_SESSION_EXISTS',
+                'alert' => [
+                    'type' => 'active_session_open',
+                    'title' => 'Sesión activa detectada',
+                    'message' => "El usuario {$u['email']} con rol {$roleLabel} ya tiene una sesión abierta en otro navegador o dispositivo.",
+                    'email' => $u['email'],
+                    'role' => $u['role'],
+                    'role_label' => $roleLabel,
+                    'session_started_at' => $u['active_session_started_at'] ?? null,
+                    'session_expires_at' => $u['active_session_expires_at'] ?? null,
+                    'session_ip' => $u['active_session_ip'] ?? null,
+                    'can_force_replace' => true,
+                ],
+            ], 409);
+        }
+
+        $safeUser = $outcome['user'];
+        unset(
+            $safeUser['password_hash'],
+            $safeUser['active_session_id'],
+            $safeUser['active_session_started_at'],
+            $safeUser['active_session_expires_at'],
+            $safeUser['active_session_ip'],
+            $safeUser['active_session_user_agent'],
+            $safeUser['has_active_session']
+        );
+
+        $token = $this->jwt->issueUserToken($safeUser, $newSessionId, $ttl);
+
+        if ($outcome['replaced']) {
+            $this->audit->record($request, 'auth.login.replaced_session', 'user', $safeUser['id'], 'success', $safeUser['id']);
+            $this->notifyNodeSessionEvent([
+                'type' => 'session_revoked',
+                'user_id' => $safeUser['id'],
+                'email' => $safeUser['email'],
+                'role' => $safeUser['role'],
+                'revoked_session_id' => $outcome['previous_session_id'],
+                'new_session_id' => $newSessionId,
+            ]);
+        } else {
+            $this->audit->record($request, 'auth.login', 'user', $safeUser['id'], 'success', $safeUser['id']);
+        }
 
         return response()->json([
             'token' => $token,
+            'session_id' => $newSessionId,
+            'replaced_previous_session' => (bool) $outcome['replaced'],
             'user' => $safeUser,
-            'driver_profile' => $result['driver_profile'],
-            'vehicle' => $result['vehicle'],
+            'driver_profile' => $outcome['driver_profile'],
+            'vehicle' => $outcome['vehicle'],
+        ], 200);
+    }
+
+    /**
+     * Verifica si la sesión única actual sigue vigente para el JWT enviado.
+     */
+    public function sessionStatus(Request $request): JsonResponse
+    {
+        $claims = $request->attributes->get('jwt_user');
+
+        return response()->json([
+            'active' => true,
+            'user_id' => (string) ($claims['sub'] ?? ''),
+            'email' => (string) ($claims['email'] ?? ''),
+            'role' => (string) ($claims['role'] ?? ''),
+            'session_id' => (string) ($claims['sid'] ?? ''),
         ], 200);
     }
 
@@ -371,14 +543,35 @@ class AuthController extends Controller
     }
 
     /**
-     * Cierre de sesión stateless + registro de auditoría.
+     * Cierre de sesión + liberación de sesión activa única en BD y WebSocket.
      */
     public function logout(Request $request): JsonResponse
     {
         $claims = $request->attributes->get('jwt_user');
-        $userId = $claims['sub'] ?? null;
+        $userId = (string) ($claims['sub'] ?? '');
+        $sessionId = (string) ($claims['sid'] ?? '');
 
-        $this->audit->record($request, 'auth.logout', 'user', (string) ($userId ?? 'unknown'), 'success', $userId);
+        if ($userId !== '' && $sessionId !== '') {
+            DB::update(
+                'UPDATE users
+                 SET active_session_id = NULL,
+                     active_session_started_at = NULL,
+                     active_session_expires_at = NULL,
+                     active_session_ip = NULL,
+                     active_session_user_agent = NULL,
+                     updated_at = NOW()
+                 WHERE id = ? AND active_session_id = ?',
+                [$userId, $sessionId]
+            );
+
+            $this->notifyNodeSessionEvent([
+                'type' => 'session_logged_out',
+                'user_id' => $userId,
+                'revoked_session_id' => $sessionId,
+            ]);
+        }
+
+        $this->audit->record($request, 'auth.logout', 'user', $userId !== '' ? $userId : 'unknown', 'success', $userId !== '' ? $userId : null);
 
         return response()->json(['message' => 'Sesión cerrada.'], 200);
     }
@@ -501,7 +694,15 @@ class AuthController extends Controller
 
         DB::transaction(function () use ($passwordHash, $entry) {
             DB::update(
-                'UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?',
+                'UPDATE users
+                 SET password_hash = ?,
+                     active_session_id = NULL,
+                     active_session_started_at = NULL,
+                     active_session_expires_at = NULL,
+                     active_session_ip = NULL,
+                     active_session_user_agent = NULL,
+                     updated_at = NOW()
+                 WHERE id = ?',
                 [$passwordHash, $entry['user_id']]
             );
         });

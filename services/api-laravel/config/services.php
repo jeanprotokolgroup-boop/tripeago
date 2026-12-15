@@ -43,6 +43,10 @@ return [
         'url' => env('AUTH_API_URL', 'http://127.0.0.1:8100'),
     ],
 
+    'node_api' => [
+        'url' => env('NODE_API_URL', 'http://127.0.0.1:3001'),
+    ],
+
     'tripeago' => [
         'jwt_secret' => env('JWT_SECRET', 'tripeago-dev-jwt-secret-change-in-production-32b'),
         'jwt_ttl_seconds' => (int) env('JWT_TTL_SECONDS', 28800),

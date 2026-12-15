@@ -572,6 +572,7 @@ if (document.getElementById('trip-live-map')) {
         }
 
         const socket = io(wsUrl, { auth: { token: socketToken }, transports: ['websocket', 'polling'] });
+        if (window.tripeagoBindSessionSocketEvents) window.tripeagoBindSessionSocketEvents(socket);
         socket.on('connect', () => {
             const ind = document.getElementById('wss-indicator');
             if (ind) ind.textContent = '● WSS Activo';

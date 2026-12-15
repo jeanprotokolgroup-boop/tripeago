@@ -20,5 +20,6 @@ export function errorHandler(err, req, res, _next) {
     error: message,
     code: err.code || (status === 422 ? 'VALIDATION_ERROR' : 'API_ERROR'),
     ...(err.details ? { details: err.details } : {}),
+    ...(err.alert ? { alert: err.alert } : {}),
   });
 }

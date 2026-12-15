@@ -7,7 +7,11 @@ const router = Router();
 // CU-01: Registro y Login
 router.post('/auth/register', async (req, res, next) => {
   try {
-    const data = await authService.register(req.body || {});
+    const data = await authService.register({
+      ...(req.body || {}),
+      ip: req.ip,
+      user_agent: req.get('user-agent'),
+    });
     res.status(201).json(data);
   } catch (err) {
     next(err);
@@ -16,7 +20,20 @@ router.post('/auth/register', async (req, res, next) => {
 
 router.post('/auth/login', async (req, res, next) => {
   try {
-    const data = await authService.login(req.body || {});
+    const data = await authService.login({
+      ...(req.body || {}),
+      ip: req.ip,
+      user_agent: req.get('user-agent'),
+    });
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/auth/logout', verifyJwt, async (req, res, next) => {
+  try {
+    const data = await authService.logout(req.user.id, req.user.sessionId);
     res.json(data);
   } catch (err) {
     next(err);

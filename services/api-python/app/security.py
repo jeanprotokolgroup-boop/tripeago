@@ -5,6 +5,7 @@ import jwt
 from fastapi import Header, HTTPException, Depends
 
 from app.config import settings
+from app.db import db_connection
 
 
 @dataclass
@@ -28,8 +29,41 @@ def verify_jwt_or_internal(
 
         role = payload.get("role")
         sub = payload.get("sub")
-        if not role or not sub:
-            raise HTTPException(status_code=401, detail="JWT sin claims obligatorios (sub, role)")
+        sid = payload.get("sid")
+        token_email = str(payload.get("email") or "").strip().lower()
+        if not role or not sub or not sid:
+            raise HTTPException(status_code=401, detail="JWT sin claims obligatorios (sub, role, sid)")
+
+        with db_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, email, role, is_active, active_session_id,
+                           (active_session_expires_at IS NOT NULL AND active_session_expires_at > NOW()) AS session_not_expired
+                    FROM users
+                    WHERE id = %s
+                    LIMIT 1
+                    """,
+                    (str(sub),),
+                )
+                row = cur.fetchone()
+
+        if not row or not row.get("is_active"):
+            raise HTTPException(status_code=401, detail="Tu cuenta se encuentra inactiva.")
+        if str(row.get("role")) != str(role) or (
+            token_email and str(row.get("email") or "").strip().lower() != token_email
+        ):
+            raise HTTPException(status_code=401, detail="La sesión no coincide con el correo y rol del usuario.")
+        if (
+            not row.get("active_session_id")
+            or str(row.get("active_session_id")) != str(sid)
+            or not row.get("session_not_expired")
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Tu sesión ya no está activa o fue cerrada desde otro navegador/dispositivo.",
+            )
+
         return AuthContext(user_id=sub, role=role, is_internal=False)
 
     if x_internal_key and x_internal_key == settings.internal_service_key:

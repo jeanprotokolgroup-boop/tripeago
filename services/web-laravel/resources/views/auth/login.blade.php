@@ -85,6 +85,40 @@
                     </a>
                 </div>
 
+                @if (session('active_session_alert'))
+                    @php
+                        $alert = session('active_session_alert');
+                        $startedText = !empty($alert['session_started_at'])
+                            ? \Carbon\Carbon::parse($alert['session_started_at'])->setTimezone('America/Caracas')->format('d/m/Y h:i A')
+                            : null;
+                    @endphp
+                    <div role="alert" class="rounded-2xl bg-amarillo-soft border-2 border-rojo-gotrip p-4 flex flex-col gap-2.5 text-on-warning shadow-xs">
+                        <div class="flex items-start gap-2.5">
+                            <span class="material-symbols-outlined text-[24px] text-rojo-cta shrink-0">gpp_maybe</span>
+                            <div class="flex flex-col gap-1 text-xs leading-relaxed">
+                                <p class="font-title font-bold text-sm text-rojo-cta">Alerta: Ya existe una sesión abierta</p>
+                                <p class="text-light-on-surface">
+                                    {{ $alert['message'] ?? 'Este usuario ya tiene una sesión activa en otro navegador o dispositivo.' }}
+                                </p>
+                                <p class="text-[11px] font-semibold text-azul-caribe">
+                                    Usuario: {{ $alert['email'] ?? '' }} • Rol: {{ $alert['role_label'] ?? ($alert['role'] ?? '') }}
+                                    @if ($startedText)
+                                        • Abierta: {{ $startedText }}
+                                    @endif
+                                </p>
+                            </div>
+                        </div>
+                        <form method="POST" action="{{ route('login.force') }}">
+                            @csrf
+                            <button type="submit"
+                                    class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-azul-caribe hover:bg-aqua-deep text-blanco text-xs font-bold shadow-xs transition cursor-pointer">
+                                <span class="material-symbols-outlined text-[16px]">logout</span>
+                                <span>Cerrar sesión anterior y entrar aquí</span>
+                            </button>
+                        </form>
+                    </div>
+                @endif
+
                 <form method="POST" action="{{ route('login.submit') }}" class="flex flex-col gap-4">
                     @csrf
 

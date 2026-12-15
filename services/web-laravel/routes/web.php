@@ -25,6 +25,7 @@ Route::post('/demo/quick-login', [DemoController::class, 'quickLogin'])->name('d
 Route::get('/', fn () => session('jwt') ? redirect()->route('dashboard') : redirect()->route('login'));
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+Route::post('/login/force', [AuthController::class, 'forceLogin'])->name('login.force');
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
 Route::post('/register', [AuthController::class, 'register'])->name('register.submit');
 

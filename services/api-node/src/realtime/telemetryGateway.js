@@ -2,13 +2,56 @@ import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { env } from '../config/env.js';
-import { withTransaction } from '../db/pool.js';
+import { pool, withTransaction } from '../db/pool.js';
 import { redisStore } from '../store/redisStore.js';
 import { pythonClient } from '../clients/pythonClient.js';
 import { isInsideVenezuela } from '../utils/geo.js';
 import { bindAuthRealtimeEmitter } from '../modules/auth/authService.js';
 import { bindTripRealtimeEmitter } from '../modules/trips/tripService.js';
-import { bindAlertSocketIo } from './alertService.js';
+import { bindAlertSocketIo, bindSessionEventHandler } from './alertService.js';
+
+async function handleSessionEvent(io, evt = {}) {
+  const userId = String(evt.user_id || '');
+  if (!userId) return;
+
+  if (evt.type === 'duplicate_login_attempt') {
+    io.to(`user:${userId}`).emit('auth:session_alert', {
+      type: 'duplicate_login_attempt',
+      title: 'Alerta: Intento de acceso duplicado',
+      message: 'Se bloqueó un intento de inicio de sesión con tu correo y rol porque ya tienes esta sesión abierta.',
+      email: evt.email || '',
+      role: evt.role || '',
+      role_label: evt.role_label || '',
+      attempted_ip: evt.attempted_ip || null,
+      attempted_at: evt.attempted_at || new Date().toISOString(),
+    });
+    return;
+  }
+
+  if (evt.type === 'session_revoked') {
+    const sockets = await io.in(`user:${userId}`).fetchSockets();
+    for (const s of sockets) {
+      if (!evt.new_session_id || s.user?.sessionId !== evt.new_session_id) {
+        s.emit('auth:session_revoked', {
+          type: 'session_revoked',
+          message: 'Tu sesión fue cerrada porque se inició una nueva sesión con tu correo y rol en otro navegador o dispositivo.',
+          revoked_at: new Date().toISOString(),
+        });
+        setTimeout(() => s.disconnect(true), 250);
+      }
+    }
+    return;
+  }
+
+  if (evt.type === 'session_logged_out') {
+    const sockets = await io.in(`user:${userId}`).fetchSockets();
+    for (const s of sockets) {
+      if (!evt.revoked_session_id || s.user?.sessionId === evt.revoked_session_id) {
+        s.disconnect(true);
+      }
+    }
+  }
+}
 
 /**
  * TelemetryGateway — Socket.IO 4.8.x + @socket.io/redis-adapter
@@ -37,25 +80,53 @@ export function setupTelemetryGateway(httpServer) {
     console.warn('[TelemetryGateway] Operando sin Redis adapter (modo instancia única)');
   }
 
-  // Autenticación estricta mediante socket-token (TTL 5 min)
-  io.use((socket, next) => {
+  // Autenticación estricta mediante socket-token (TTL 5 min) + validación de sesión única activa
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.query?.token;
     if (!token) {
       return next(new Error('socket_token requerido'));
     }
+    let payload;
     try {
-      const payload = jwt.verify(String(token), env.socketTokenSecret);
-      if (payload.purpose !== 'wss' || !payload.sub || !payload.role) {
-        return next(new Error('socket_token inválido'));
+      payload = jwt.verify(String(token), env.socketTokenSecret);
+    } catch {
+      return next(new Error('socket_token expirado o inválido'));
+    }
+
+    if (payload.purpose !== 'wss' || !payload.sub || !payload.role || !payload.sid) {
+      return next(new Error('socket_token inválido o sin sesión activa'));
+    }
+
+    try {
+      const resDb = await pool.query(
+        `SELECT is_active, role, active_session_id,
+                (active_session_expires_at IS NOT NULL AND active_session_expires_at > NOW()) AS session_not_expired
+         FROM users
+         WHERE id = $1
+         LIMIT 1`,
+        [payload.sub]
+      );
+      const row = resDb.rows[0];
+      if (
+        !row ||
+        !row.is_active ||
+        row.role !== payload.role ||
+        !row.active_session_id ||
+        row.active_session_id !== payload.sid ||
+        !row.session_not_expired
+      ) {
+        return next(new Error('La sesión ya no está activa'));
       }
+
       socket.user = {
         id: payload.sub,
         role: payload.role,
         fullName: payload.full_name || '',
+        sessionId: payload.sid,
       };
       return next();
     } catch {
-      return next(new Error('socket_token expirado o inválido'));
+      return next(new Error('Error validando sesión de socket'));
     }
   });
 
@@ -197,6 +268,7 @@ export function setupTelemetryGateway(httpServer) {
   });
 
   bindAlertSocketIo(io);
+  bindSessionEventHandler((evt) => handleSessionEvent(io, evt));
   bindTripRealtimeEmitter({
     emitTripRequested(trip) {
       io.to('drivers').emit('trip:requested', trip);
@@ -246,6 +318,9 @@ export function setupTelemetryGateway(httpServer) {
   bindAuthRealtimeEmitter({
     emitDriverAvailability(payload) {
       io.to('admins').emit('driver:availability', payload);
+    },
+    emitSessionEvent(evt) {
+      void handleSessionEvent(io, evt);
     },
     emitDriverVehicleApprovalAlert(info) {
       const catLabels = {

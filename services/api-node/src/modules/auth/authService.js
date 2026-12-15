@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
@@ -8,6 +9,33 @@ let authRealtimeEmitter = null;
 
 export function bindAuthRealtimeEmitter(emitter) {
   authRealtimeEmitter = emitter;
+}
+
+function generateSessionId() {
+  return crypto.randomBytes(24).toString('hex');
+}
+
+function parseJwtTtlSeconds(spec) {
+  if (typeof spec === 'number' && Number.isFinite(spec) && spec >= 60) {
+    return Math.floor(spec);
+  }
+  const raw = String(spec || '').trim().toLowerCase();
+  if (/^\d+$/.test(raw)) {
+    return Math.max(60, Number(raw));
+  }
+  const m = raw.match(/^(\d+)([smhd])$/);
+  if (m) {
+    const val = Number(m[1]);
+    const mult = m[2] === 's' ? 1 : m[2] === 'm' ? 60 : m[2] === 'h' ? 3600 : 86400;
+    return Math.max(60, val * mult);
+  }
+  return 28800;
+}
+
+function roleLabel(role) {
+  if (role === 'driver') return 'Conductor';
+  if (role === 'admin') return 'Administrador';
+  return 'Pasajero';
 }
 
 const BASE_ZONE_ANCHORS = [
@@ -54,13 +82,15 @@ function normalizeAndValidateAvatarUrl(avatar_url) {
 }
 
 export const authService = {
-  issueJwt(user) {
+  issueJwt(user, sessionId = null) {
+    const sid = sessionId || generateSessionId();
     return jwt.sign(
       {
         sub: user.id,
         role: user.role,
         email: user.email,
         full_name: user.full_name,
+        sid,
       },
       env.jwtSecret,
       { expiresIn: env.jwtExpiresIn }
@@ -73,6 +103,7 @@ export const authService = {
         sub: user.id,
         role: user.role,
         full_name: user.fullName,
+        sid: user.sessionId || '',
         purpose: 'wss',
       },
       env.socketTokenSecret,
@@ -87,7 +118,7 @@ export const authService = {
   /**
    * CU-01: Registro de usuario (passenger o driver; driver inicia en pending)
    */
-  async register({ email, password, full_name, phone, role = 'passenger', license_number }) {
+  async register({ email, password, full_name, phone, role = 'passenger', license_number, ip = null, user_agent = null }) {
     if (!email || !password || !full_name) {
       const err = new Error('email, password y full_name son obligatorios');
       err.status = 422;
@@ -111,13 +142,21 @@ export const authService = {
 
     const normalizedEmail = email.trim().toLowerCase();
     const passwordHash = await bcrypt.hash(password, 10);
+    const sessionId = generateSessionId();
+    const ttlSeconds = parseJwtTtlSeconds(env.jwtExpiresIn);
+    const cleanIp = ip ? String(ip).slice(0, 64) : null;
+    const cleanUa = user_agent ? String(user_agent).slice(0, 255) : null;
 
     const created = await withTransaction(async (client) => {
       const userRes = await client.query(
-        `INSERT INTO users (email, password_hash, full_name, phone, role)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO users (
+           email, password_hash, full_name, phone, role,
+           active_session_id, active_session_started_at, active_session_expires_at,
+           active_session_ip, active_session_user_agent
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW() + make_interval(secs => $7::int), $8, $9)
          RETURNING id, email, full_name, phone, role, avatar_url, is_active, created_at`,
-        [normalizedEmail, passwordHash, full_name.trim(), phone || null, role]
+        [normalizedEmail, passwordHash, full_name.trim(), phone || null, role, sessionId, ttlSeconds, cleanIp, cleanUa]
       );
       const user = userRes.rows[0];
 
@@ -135,18 +174,27 @@ export const authService = {
       return { user, driverProfile };
     });
 
-    const token = this.issueJwt(created.user);
+    const token = this.issueJwt(created.user, sessionId);
     return {
       token,
+      session_id: sessionId,
       user: created.user,
       driver_profile: created.driverProfile,
     };
   },
 
   /**
-   * CU-01: Inicio de sesión con rate limit en Redis (TTL) + bcrypt + JWT
+   * CU-01: Inicio de sesión con rate limit en Redis + bcrypt + JWT + sesión única activa por correo y rol
    */
-  async login({ email, password }) {
+  async login({
+    email,
+    password,
+    role = '',
+    force_session = false,
+    replace_session = false,
+    ip = null,
+    user_agent = null,
+  }) {
     if (!email || !password) {
       const err = new Error('email y password son requeridos');
       err.status = 422;
@@ -154,6 +202,8 @@ export const authService = {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+    const requestedRole = String(role || '').trim().toLowerCase();
+    const forceSession = Boolean(force_session || replace_session);
 
     const attempts = await redisStore.getLoginAttempts(normalizedEmail);
     if (attempts >= env.loginMaxAttempts) {
@@ -163,18 +213,61 @@ export const authService = {
       throw err;
     }
 
-    const result = await withTransaction(async (client) => {
+    const newSessionId = generateSessionId();
+    const ttlSeconds = parseJwtTtlSeconds(env.jwtExpiresIn);
+    const cleanIp = ip ? String(ip).slice(0, 64) : null;
+    const cleanUa = user_agent ? String(user_agent).slice(0, 255) : null;
+
+    const outcome = await withTransaction(async (client) => {
       const userRes = await client.query(
-        `SELECT id, email, password_hash, full_name, phone, role, avatar_url, is_active
+        `SELECT id, email, password_hash, full_name, phone, role, avatar_url, is_active,
+                active_session_id, active_session_started_at, active_session_expires_at,
+                active_session_ip, active_session_user_agent,
+                (active_session_id IS NOT NULL
+                 AND active_session_expires_at IS NOT NULL
+                 AND active_session_expires_at > NOW()) AS has_active_session
          FROM users
-         WHERE email = $1
-         LIMIT 1`,
+         WHERE LOWER(email) = $1
+         LIMIT 1
+         FOR UPDATE`,
         [normalizedEmail]
       );
+
       if (userRes.rows.length === 0) {
-        return null;
+        return { status: 'invalid_credentials' };
       }
+
       const user = userRes.rows[0];
+      const passwordValid = await bcrypt.compare(password, user.password_hash);
+      if (!passwordValid) {
+        return { status: 'invalid_credentials' };
+      }
+
+      if (!user.is_active) {
+        return { status: 'inactive' };
+      }
+
+      if (requestedRole && requestedRole !== String(user.role).toLowerCase()) {
+        return { status: 'role_mismatch', user };
+      }
+
+      const hasActiveSession = Boolean(user.has_active_session);
+      if (hasActiveSession && !forceSession) {
+        return { status: 'active_session_exists', user };
+      }
+
+      await client.query(
+        `UPDATE users
+         SET active_session_id = $1,
+             active_session_started_at = NOW(),
+             active_session_expires_at = NOW() + make_interval(secs => $2::int),
+             active_session_ip = $3,
+             active_session_user_agent = $4,
+             updated_at = NOW()
+         WHERE id = $5`,
+        [newSessionId, ttlSeconds, cleanIp, cleanUa, user.id]
+      );
+
       let driverProfile = null;
       let vehicle = null;
       if (user.role === 'driver') {
@@ -193,11 +286,18 @@ export const authService = {
           vehicle = vRes.rows[0] || null;
         }
       }
-      return { user, driverProfile, vehicle };
+
+      return {
+        status: 'ok',
+        replaced: hasActiveSession && forceSession,
+        previousSessionId: user.active_session_id,
+        user,
+        driverProfile,
+        vehicle,
+      };
     });
 
-    const passwordValid = result ? await bcrypt.compare(password, result.user.password_hash) : false;
-    if (!result || !passwordValid) {
+    if (outcome.status === 'invalid_credentials') {
       const rate = await redisStore.incrementLoginAttempts(normalizedEmail);
       const err = new Error('Credenciales inválidas');
       err.status = 401;
@@ -209,24 +309,114 @@ export const authService = {
       throw err;
     }
 
-    if (!result.user.is_active) {
+    if (outcome.status === 'inactive') {
       const err = new Error('Tu cuenta se encuentra desactivada. Contacta a soporte.');
       err.status = 403;
       err.code = 'USER_INACTIVE';
       throw err;
     }
 
+    if (outcome.status === 'role_mismatch') {
+      const err = new Error('El rol indicado no coincide con el rol asignado a este correo.');
+      err.status = 403;
+      err.code = 'ROLE_MISMATCH';
+      throw err;
+    }
+
     await redisStore.clearLoginAttempts(normalizedEmail);
 
-    const { password_hash: _ph, ...safeUser } = result.user;
-    const token = this.issueJwt(safeUser);
+    if (outcome.status === 'active_session_exists') {
+      const u = outcome.user;
+      const rLabel = roleLabel(u.role);
+      if (authRealtimeEmitter?.emitSessionEvent) {
+        authRealtimeEmitter.emitSessionEvent({
+          type: 'duplicate_login_attempt',
+          user_id: u.id,
+          email: u.email,
+          role: u.role,
+          role_label: rLabel,
+          attempted_ip: cleanIp,
+          attempted_at: new Date().toISOString(),
+        });
+      }
+      const err = new Error(
+        `Ya existe una sesión activa abierta para ${u.email} (${rLabel}). Cierra la sesión anterior para iniciar una nueva.`
+      );
+      err.status = 409;
+      err.code = 'ACTIVE_SESSION_EXISTS';
+      err.alert = {
+        type: 'active_session_open',
+        title: 'Sesión activa detectada',
+        message: `El usuario ${u.email} con rol ${rLabel} ya tiene una sesión abierta en otro navegador o dispositivo.`,
+        email: u.email,
+        role: u.role,
+        role_label: rLabel,
+        session_started_at: u.active_session_started_at || null,
+        session_expires_at: u.active_session_expires_at || null,
+        session_ip: u.active_session_ip || null,
+        can_force_replace: true,
+      };
+      throw err;
+    }
+
+    const {
+      password_hash: _ph,
+      active_session_id: _asid,
+      active_session_started_at: _assa,
+      active_session_expires_at: _asea,
+      active_session_ip: _asip,
+      active_session_user_agent: _asua,
+      has_active_session: _has,
+      ...safeUser
+    } = outcome.user;
+
+    const token = this.issueJwt(safeUser, newSessionId);
+
+    if (outcome.replaced && authRealtimeEmitter?.emitSessionEvent) {
+      authRealtimeEmitter.emitSessionEvent({
+        type: 'session_revoked',
+        user_id: safeUser.id,
+        email: safeUser.email,
+        role: safeUser.role,
+        revoked_session_id: outcome.previousSessionId,
+        new_session_id: newSessionId,
+      });
+    }
 
     return {
       token,
+      session_id: newSessionId,
+      replaced_previous_session: Boolean(outcome.replaced),
       user: safeUser,
-      driver_profile: result.driverProfile,
-      vehicle: result.vehicle,
+      driver_profile: outcome.driverProfile,
+      vehicle: outcome.vehicle,
     };
+  },
+
+  async logout(userId, sessionId) {
+    if (userId && sessionId) {
+      await withTransaction(async (client) => {
+        await client.query(
+          `UPDATE users
+           SET active_session_id = NULL,
+               active_session_started_at = NULL,
+               active_session_expires_at = NULL,
+               active_session_ip = NULL,
+               active_session_user_agent = NULL,
+               updated_at = NOW()
+           WHERE id = $1 AND active_session_id = $2`,
+          [userId, sessionId]
+        );
+      });
+      if (authRealtimeEmitter?.emitSessionEvent) {
+        authRealtimeEmitter.emitSessionEvent({
+          type: 'session_logged_out',
+          user_id: userId,
+          revoked_session_id: sessionId,
+        });
+      }
+    }
+    return { message: 'Sesión cerrada.' };
   },
 
   /**
@@ -567,12 +757,27 @@ export const authService = {
    * CU-14: Activar o desactivar un usuario (Admin)
    */
   async setUserStatus(targetUserId, isActive) {
-    return withTransaction(async (client) => {
-      const res = await client.query(
-        `UPDATE users SET is_active = $1 WHERE id = $2
-         RETURNING id, email, full_name, role, is_active, updated_at`,
-        [Boolean(isActive), targetUserId]
-      );
+    const activeBool = Boolean(isActive);
+    const updated = await withTransaction(async (client) => {
+      const res = activeBool
+        ? await client.query(
+            `UPDATE users SET is_active = TRUE, updated_at = NOW() WHERE id = $1
+             RETURNING id, email, full_name, role, is_active, updated_at`,
+            [targetUserId]
+          )
+        : await client.query(
+            `UPDATE users
+             SET is_active = FALSE,
+                 active_session_id = NULL,
+                 active_session_started_at = NULL,
+                 active_session_expires_at = NULL,
+                 active_session_ip = NULL,
+                 active_session_user_agent = NULL,
+                 updated_at = NOW()
+             WHERE id = $1
+             RETURNING id, email, full_name, role, is_active, updated_at`,
+            [targetUserId]
+          );
       if (res.rows.length === 0) {
         const err = new Error('Usuario no encontrado');
         err.status = 404;
@@ -580,6 +785,15 @@ export const authService = {
       }
       return res.rows[0];
     });
+    if (!activeBool && authRealtimeEmitter?.emitSessionEvent) {
+      authRealtimeEmitter.emitSessionEvent({
+        type: 'session_revoked',
+        user_id: updated.id,
+        email: updated.email,
+        role: updated.role,
+      });
+    }
+    return updated;
   },
 
   /**

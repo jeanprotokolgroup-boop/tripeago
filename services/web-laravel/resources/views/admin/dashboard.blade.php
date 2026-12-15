@@ -501,6 +501,7 @@ document.querySelectorAll('tr[data-trip-row]').forEach((row) => {
 
 if (socketToken && typeof io !== 'undefined') {
     const socket = io(wsUrl, { auth: { token: socketToken }, transports: ['websocket', 'polling'] });
+    if (window.tripeagoBindSessionSocketEvents) window.tripeagoBindSessionSocketEvents(socket);
     socket.on('connect', () => {
         const el = document.getElementById('admin-wss-status');
         if (el) el.textContent = 'Socket.IO al pelo (latencia < 2s)';

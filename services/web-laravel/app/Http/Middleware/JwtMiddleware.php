@@ -2,16 +2,19 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\ServiceClients;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * JwtMiddleware — Verifica firma HS256, expiración y rol del JWT almacenado
- * únicamente en la sesión de servidor de Laravel (nunca expuesto al JS del navegador).
+ * JwtMiddleware — Verifica firma HS256, expiración, sesión única activa y rol del JWT
+ * almacenado únicamente en la sesión de servidor de Laravel (nunca expuesto al JS del navegador).
  */
 class JwtMiddleware
 {
+    public function __construct(private readonly ServiceClients $clients) {}
+
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         $token = session('jwt');
@@ -23,6 +26,21 @@ class JwtMiddleware
         if (!$claims) {
             session()->forget(['jwt', 'user', 'driver_profile', 'vehicle']);
             return $this->unauthorized($request, 'Tu sesión expiró. Vuelve a iniciar sesión.');
+        }
+
+        try {
+            $sessionResp = $this->clients->authApi($token)->get('/api/auth/session');
+            if ($sessionResp->status() === 401) {
+                $msg = ServiceClients::extractError(
+                    $sessionResp,
+                    'Tu sesión fue cerrada porque se inició sesión en otro navegador o dispositivo.'
+                );
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+                return $this->unauthorized($request, $msg);
+            }
+        } catch (\Throwable) {
+            // Si auth-api sufre un micro-corte de red, las APIs Node/Python validan el sid en PostgreSQL.
         }
 
         if (!$this->roleGuard($claims, $roles)) {
@@ -69,7 +87,7 @@ class JwtMiddleware
             return null;
         }
 
-        if (empty($claims['sub']) || empty($claims['role'])) {
+        if (empty($claims['sub']) || empty($claims['role']) || empty($claims['sid'])) {
             return null;
         }
 

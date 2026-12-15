@@ -62,6 +62,43 @@
         @endforeach
     </section>
 
+    @if (session('active_session_alert'))
+        @php
+            $alert = session('active_session_alert');
+            $forceEmail = session('demo_force_email') ?? ($alert['email'] ?? '');
+            $startedText = !empty($alert['session_started_at'])
+                ? \Carbon\Carbon::parse($alert['session_started_at'])->setTimezone('America/Caracas')->format('d/m/Y h:i A')
+                : null;
+        @endphp
+        <section role="alert" class="rounded-3xl bg-amarillo-soft border-2 border-rojo-gotrip p-5 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex items-start gap-3">
+                <span class="material-symbols-outlined text-[28px] text-rojo-cta shrink-0">gpp_maybe</span>
+                <div class="space-y-1 text-sm">
+                    <h2 class="font-title font-bold text-base text-rojo-cta">Alerta: Ya existe una sesión abierta</h2>
+                    <p class="text-xs text-light-on-surface">{{ $alert['message'] ?? 'Este usuario ya tiene una sesión activa en otro navegador o dispositivo.' }}</p>
+                    <p class="text-[11px] font-semibold text-azul-caribe">
+                        Usuario: {{ $alert['email'] ?? $forceEmail }} • Rol: {{ $alert['role_label'] ?? ($alert['role'] ?? '') }}
+                        @if ($startedText)
+                            • Abierta: {{ $startedText }}
+                        @endif
+                    </p>
+                </div>
+            </div>
+            @if ($forceEmail !== '')
+                <form method="POST" action="{{ route('demo.quick-login') }}" class="shrink-0 w-full md:w-auto">
+                    @csrf
+                    <input type="hidden" name="email" value="{{ $forceEmail }}">
+                    <input type="hidden" name="force_session" value="1">
+                    <button type="submit"
+                            class="w-full md:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-azul-caribe hover:bg-aqua-deep text-blanco text-xs font-bold shadow-xs transition cursor-pointer">
+                        <span class="material-symbols-outlined text-[16px]">logout</span>
+                        <span>Cerrar sesión anterior y entrar aquí</span>
+                    </button>
+                </form>
+            @endif
+        </section>
+    @endif
+
     <!-- Acceso rápido en 1 clic por rol -->
     <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">

@@ -96,13 +96,44 @@ class DemoController
             return redirect()->route('demo.index')->with('error', 'Cuenta demo no permitida.');
         }
 
+        $forceSession = $request->boolean('force_session');
+
+        // Si en este navegador había otra cuenta demo logueada, cerrarla primero limpiamente
+        $currentEmail = (string) session('user.email', '');
+        if (session('jwt') && $currentEmail !== '' && mb_strtolower($currentEmail) !== mb_strtolower($email)) {
+            try {
+                $this->clients->authApi()->post('/api/auth/logout');
+            } catch (\Throwable) {
+                // continuar
+            }
+            $request->session()->forget(['jwt', 'user', 'driver_profile', 'vehicle']);
+        }
+
         try {
             $resp = $this->clients->authApi()->post('/api/auth/login', [
                 'email' => $email,
                 'password' => 'TripeaGo2026!',
+                'force_session' => $forceSession,
             ]);
         } catch (\Throwable) {
             return redirect()->route('demo.index')->with('error', 'El servicio API Laravel Auth (:8100) no respondió a tiempo.');
+        }
+
+        if ($resp->status() === 409 && $resp->json('code') === 'ACTIVE_SESSION_EXISTS') {
+            $alert = $resp->json('alert');
+            if (!is_array($alert)) {
+                $alert = [
+                    'title' => 'Sesión activa detectada',
+                    'message' => ServiceClients::extractError($resp, 'Ya existe una sesión activa abierta para este usuario.'),
+                    'email' => $email,
+                    'role' => '',
+                    'role_label' => 'Demo',
+                    'can_force_replace' => true,
+                ];
+            }
+            return redirect()->route('demo.index')
+                ->with('active_session_alert', $alert)
+                ->with('demo_force_email', $email);
         }
 
         if (!$resp->successful()) {
@@ -118,6 +149,10 @@ class DemoController
             'vehicle' => $data['vehicle'] ?? null,
         ]);
 
-        return redirect()->route('dashboard')->with('success', "Sesión demo iniciada como {$data['user']['full_name']} ({$data['user']['role']}).");
+        $msg = !empty($data['replaced_previous_session'])
+            ? "Sesión anterior cerrada. Sesión demo activa como {$data['user']['full_name']} ({$data['user']['role']})."
+            : "Sesión demo iniciada como {$data['user']['full_name']} ({$data['user']['role']}).";
+
+        return redirect()->route('dashboard')->with('success', $msg);
     }
 }

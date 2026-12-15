@@ -562,6 +562,7 @@ function emitIdleDriverLocation() {
 
 if (socketToken && typeof io !== 'undefined') {
     socket = io(wsUrl, { auth: { token: socketToken }, transports: ['websocket', 'polling'] });
+    if (window.tripeagoBindSessionSocketEvents) window.tripeagoBindSessionSocketEvents(socket);
     socket.on('connect', () => {
         const stEl = document.getElementById('driver-wss-status');
         if (stEl) stEl.textContent = '● WSS Activo';

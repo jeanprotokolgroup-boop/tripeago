@@ -15,6 +15,7 @@ Route::middleware(['request.id', 'throttle:api-global'])->group(function () {
     Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:20,1');
 
     Route::middleware('tripeago.jwt')->group(function () {
+        Route::get('/auth/session', [AuthController::class, 'sessionStatus']);
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::patch('/auth/me', [AuthController::class, 'updateMe']);
         Route::post('/auth/socket-token', [AuthController::class, 'socketToken']);

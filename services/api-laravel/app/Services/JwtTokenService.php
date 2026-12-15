@@ -4,18 +4,27 @@ namespace App\Services;
 
 class JwtTokenService
 {
-    public function issueUserToken(array|object $user): string
+    public function generateSessionId(): string
+    {
+        return bin2hex(random_bytes(24));
+    }
+
+    public function issueUserToken(array|object $user, ?string $sessionId = null, ?int $ttlSeconds = null): string
     {
         $u = (array) $user;
         $now = time();
-        $ttl = max(60, (int) config('services.tripeago.jwt_ttl_seconds', 28800));
+        $ttl = max(60, (int) ($ttlSeconds ?? config('services.tripeago.jwt_ttl_seconds', 28800)));
         $secret = (string) config('services.tripeago.jwt_secret');
+        $sid = ($sessionId !== null && trim($sessionId) !== '')
+            ? trim($sessionId)
+            : $this->generateSessionId();
 
         $payload = [
             'sub' => (string) ($u['id'] ?? ''),
             'role' => (string) ($u['role'] ?? 'passenger'),
             'email' => (string) ($u['email'] ?? ''),
             'full_name' => (string) ($u['full_name'] ?? ''),
+            'sid' => $sid,
             'iat' => $now,
             'exp' => $now + $ttl,
         ];
@@ -32,7 +41,7 @@ class JwtTokenService
             return null;
         }
 
-        if (empty($payload['sub']) || empty($payload['role'])) {
+        if (empty($payload['sub']) || empty($payload['role']) || empty($payload['sid'])) {
             return null;
         }
 
@@ -50,6 +59,7 @@ class JwtTokenService
             'role' => (string) ($claims['role'] ?? 'passenger'),
             'email' => (string) ($claims['email'] ?? ''),
             'full_name' => (string) ($claims['full_name'] ?? ''),
+            'sid' => (string) ($claims['sid'] ?? ''),
             'purpose' => 'wss',
             'iat' => $now,
             'exp' => $now + $ttl,

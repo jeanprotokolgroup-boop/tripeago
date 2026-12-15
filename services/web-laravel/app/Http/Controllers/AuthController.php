@@ -27,7 +27,7 @@ class AuthController
         return view('auth.register');
     }
 
-    /** CU-01: Login vía Node (bcrypt + rate limit en Redis + JWT en sesión servidor) */
+    /** CU-01: Login vía API Laravel Auth (bcrypt + rate limit + JWT + sesión única activa) */
     public function login(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -35,17 +35,93 @@ class AuthController
             'password' => ['required', 'string'],
         ]);
 
+        $forceSession = $request->boolean('force_session');
+
         try {
             $resp = $this->clients->authApi()->post('/api/auth/login', [
                 'email' => $validated['email'],
                 'password' => $validated['password'],
+                'force_session' => $forceSession,
             ]);
         } catch (\Throwable) {
             return back()->withInput()->with('error', 'El servicio de autenticación no respondió a tiempo (timeout 2s).');
         }
 
+        if ($resp->status() === 409 && $resp->json('code') === 'ACTIVE_SESSION_EXISTS') {
+            session([
+                'pending_force_login' => [
+                    'email' => $validated['email'],
+                    'password' => $validated['password'],
+                    'expires_at' => time() + 120,
+                ],
+            ]);
+
+            $alert = $resp->json('alert');
+            if (!is_array($alert)) {
+                $alert = [
+                    'title' => 'Sesión activa detectada',
+                    'message' => ServiceClients::extractError($resp, 'Ya existe una sesión activa abierta para este correo y rol.'),
+                    'email' => $validated['email'],
+                    'role' => '',
+                    'role_label' => 'Usuario',
+                    'can_force_replace' => true,
+                ];
+            }
+
+            return back()
+                ->withInput($request->only('email'))
+                ->with('active_session_alert', $alert);
+        }
+
         if (!$resp->successful()) {
             return back()->withInput()->with('error', ServiceClients::extractError($resp, 'Credenciales inválidas.'));
+        }
+
+        $data = $resp->json();
+        session()->forget('pending_force_login');
+        $request->session()->regenerate();
+        session([
+            'jwt' => $data['token'],
+            'user' => $data['user'],
+            'driver_profile' => $data['driver_profile'] ?? null,
+            'vehicle' => $data['vehicle'] ?? null,
+        ]);
+
+        $msg = !empty($data['replaced_previous_session'])
+            ? '¡Sesión anterior cerrada! Ahora esta es tu única sesión activa en TripeaGo.'
+            : '¡Bienvenido a TripeaGo, mi pana!';
+
+        return redirect()->route('dashboard')->with('success', $msg);
+    }
+
+    /** CU-01: Cerrar la sesión previa activa y entrar en este dispositivo */
+    public function forceLogin(Request $request): RedirectResponse
+    {
+        $pending = session('pending_force_login');
+        if (
+            !is_array($pending)
+            || empty($pending['email'])
+            || empty($pending['password'])
+            || (int) ($pending['expires_at'] ?? 0) < time()
+        ) {
+            session()->forget('pending_force_login');
+            return redirect()->route('login')->with('error', 'La confirmación expiró. Ingresa tus credenciales nuevamente.');
+        }
+
+        try {
+            $resp = $this->clients->authApi()->post('/api/auth/login', [
+                'email' => $pending['email'],
+                'password' => $pending['password'],
+                'force_session' => true,
+            ]);
+        } catch (\Throwable) {
+            return redirect()->route('login')->with('error', 'El servicio de autenticación no respondió a tiempo (timeout 2s).');
+        }
+
+        session()->forget('pending_force_login');
+
+        if (!$resp->successful()) {
+            return redirect()->route('login')->with('error', ServiceClients::extractError($resp, 'No se pudo cerrar la sesión anterior.'));
         }
 
         $data = $resp->json();
@@ -57,7 +133,7 @@ class AuthController
             'vehicle' => $data['vehicle'] ?? null,
         ]);
 
-        return redirect()->route('dashboard')->with('success', '¡Bienvenido a TripeaGo, mi pana!');
+        return redirect()->route('dashboard')->with('success', '¡Sesión anterior cerrada! Ahora esta es tu única sesión activa en TripeaGo.');
     }
 
     /** CU-01: Registro de pasajero o conductor vía Node */

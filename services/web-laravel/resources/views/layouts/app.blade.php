@@ -548,6 +548,56 @@
 
     @if (session('user'))
         @include('partials.avatar-studio')
+        <div id="tripeago-session-toast" role="alert" class="hidden fixed top-16 right-4 z-50 max-w-md rounded-2xl border-2 px-4 py-3 shadow-xl text-sm flex items-start gap-3">
+            <span id="tripeago-session-toast-icon" class="material-symbols-outlined text-[24px] shrink-0">gpp_maybe</span>
+            <div class="flex-1 space-y-1">
+                <p id="tripeago-session-toast-title" class="font-title font-bold text-sm"></p>
+                <p id="tripeago-session-toast-msg" class="text-xs leading-relaxed"></p>
+            </div>
+            <button type="button" onclick="document.getElementById('tripeago-session-toast').classList.add('hidden')" class="text-xs font-bold opacity-70 hover:opacity-100 cursor-pointer">✕</button>
+        </div>
+        <script>
+            window.tripeagoBindSessionSocketEvents = function (socket) {
+                if (!socket || socket.__tripeagoSessionBound) return;
+                socket.__tripeagoSessionBound = true;
+
+                function showSessionToast(isRevoked, title, message) {
+                    const box = document.getElementById('tripeago-session-toast');
+                    const icon = document.getElementById('tripeago-session-toast-icon');
+                    const titleEl = document.getElementById('tripeago-session-toast-title');
+                    const msgEl = document.getElementById('tripeago-session-toast-msg');
+                    if (!box || !titleEl || !msgEl) return;
+
+                    box.className = 'fixed top-16 right-4 z-50 max-w-md rounded-2xl border-2 px-4 py-3 shadow-xl text-sm flex items-start gap-3 ' +
+                        (isRevoked
+                            ? 'bg-rojo-cta border-blanco text-blanco'
+                            : 'bg-amarillo-soft border-rojo-gotrip text-light-on-surface');
+                    if (icon) icon.textContent = isRevoked ? 'block' : 'gpp_maybe';
+                    titleEl.textContent = title;
+                    msgEl.textContent = message;
+                    box.classList.remove('hidden');
+                }
+
+                socket.on('auth:session_alert', function (evt) {
+                    showSessionToast(
+                        false,
+                        evt?.title || 'Alerta: Sesión abierta detectada',
+                        evt?.message || 'Alguien intentó iniciar sesión con tu correo y rol mientras esta sesión sigue abierta.'
+                    );
+                });
+
+                socket.on('auth:session_revoked', function (evt) {
+                    showSessionToast(
+                        true,
+                        'Sesión cerrada por nuevo acceso',
+                        evt?.message || 'Tu sesión fue cerrada porque se inició sesión en otro navegador o dispositivo.'
+                    );
+                    setTimeout(function () {
+                        window.location.href = @json(route('login'));
+                    }, 1800);
+                });
+            };
+        </script>
     @endif
 
     @stack('scripts')
