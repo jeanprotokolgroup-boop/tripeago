@@ -17,7 +17,7 @@ VALUES (
     'admin',
     TRUE
 )
-ON CONFLICT (email) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Pasajero
 INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
@@ -30,7 +30,7 @@ VALUES (
     'passenger',
     TRUE
 )
-ON CONFLICT (email) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Conductor aprobado (Carlos Mendoza — Corolla AB482CD)
 INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
@@ -43,7 +43,7 @@ VALUES (
     'driver',
     TRUE
 )
-ON CONFLICT (email) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Conductor pendiente de aprobación (para probar CU-15)
 INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
@@ -56,7 +56,7 @@ VALUES (
     'driver',
     TRUE
 )
-ON CONFLICT (email) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Perfiles de conductores
 INSERT INTO driver_profiles (id, user_id, license_number, approval_status, is_online, rating_avg, rating_count, approved_by, approved_at)
@@ -71,7 +71,7 @@ VALUES (
     'aaaa1111-1111-4111-8111-111111111111',
     NOW() - INTERVAL '7 days'
 )
-ON CONFLICT (user_id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO driver_profiles (id, user_id, license_number, approval_status, is_online, rating_avg, rating_count)
 VALUES (
@@ -83,7 +83,7 @@ VALUES (
     5.00,
     0
 )
-ON CONFLICT (user_id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Vehículo del conductor aprobado
 INSERT INTO vehicles (id, driver_profile_id, plate, brand, model, year, color, category, seats, is_active)
@@ -99,7 +99,7 @@ VALUES (
     4,
     TRUE
 )
-ON CONFLICT (plate) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Viaje completado de muestra (Plaza Altamira -> C.C. Sambil Chacao, Caracas)
 INSERT INTO trips (
@@ -126,7 +126,7 @@ VALUES (
     NOW() - INTERVAL '1 hour 53 minutes',
     NOW() - INTERVAL '1 hour 40 minutes'
 )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Calificación del viaje completado
 INSERT INTO ratings (id, trip_id, passenger_id, driver_id, score, comment)
@@ -138,7 +138,7 @@ VALUES (
     5,
     'Excelente pana, aire full frío y llegó rapidito.'
 )
-ON CONFLICT (trip_id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Puntos GPS de muestra del viaje completado
 INSERT INTO telemetry_points (trip_id, driver_id, lat, lng, speed_kmh, heading, recorded_at)

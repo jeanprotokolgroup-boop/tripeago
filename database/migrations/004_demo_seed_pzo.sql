@@ -16,7 +16,7 @@ VALUES (
     'admin',
     TRUE
 )
-ON CONFLICT (email) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Pasajeros demo adicionales
 INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
@@ -39,7 +39,7 @@ VALUES
         'passenger',
         TRUE
     )
-ON CONFLICT (email) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Segundo conductor aprobado (Luis Herrera - Moto Bera SBR) + Segunda conductora pendiente (Elena Márquez)
 INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
@@ -62,7 +62,7 @@ VALUES
         'driver',
         TRUE
     )
-ON CONFLICT (email) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO driver_profiles (id, user_id, license_number, approval_status, is_online, rating_avg, rating_count, approved_by, approved_at)
 VALUES
@@ -88,7 +88,7 @@ VALUES
         NULL,
         NULL
     )
-ON CONFLICT (user_id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 INSERT INTO vehicles (id, driver_profile_id, plate, brand, model, year, color, category, seats, is_active)
 VALUES
@@ -116,7 +116,7 @@ VALUES
         4,
         TRUE
     )
-ON CONFLICT (plate) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Viajes demo completados en Alta Vista, Puerto Ordaz, Edo. Bolívar
 INSERT INTO trips (
@@ -176,7 +176,7 @@ VALUES
         NOW() - INTERVAL '47 hours 50 minutes',
         NOW() - INTERVAL '47 hours 25 minutes'
     )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Calificaciones demo
 INSERT INTO ratings (id, trip_id, passenger_id, driver_id, score, comment)
@@ -197,7 +197,7 @@ VALUES
         5,
         'Moto al tiro por Paseo Caroní, sin cola.'
     )
-ON CONFLICT (trip_id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Puntos GPS reales en Puerto Ordaz (Av. Guayana: Orinokia Mall -> Aeropuerto)
 INSERT INTO telemetry_points (trip_id, driver_id, lat, lng, speed_kmh, heading, recorded_at)
@@ -228,6 +228,6 @@ VALUES (
     -62.7560,
     '{"speed_kmh": 104.2, "limit_kmh": 95.0, "zone": "Paseo Caroní, Puerto Ordaz"}'::jsonb
 )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 COMMIT;

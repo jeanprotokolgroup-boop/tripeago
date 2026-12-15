@@ -55,6 +55,19 @@ export async function runAutoMigrations() {
     .sort((a, b) => a.localeCompare(b));
 
   for (const file of entries) {
+    if (/seed/i.test(file)) {
+      try {
+        const cntRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM users');
+        const userCount = Number(cntRes.rows[0]?.cnt || 0);
+        if (userCount > 0) {
+          console.log(`[AutoMigrate] Omitiendo seed ${file} (BD ya tiene ${userCount} usuario(s)).`);
+          continue;
+        }
+      } catch {
+        // Si la tabla users aún no existe, continuar aplicando el script
+      }
+    }
+
     const fullPath = path.join(dir, file);
     const sql = await fs.readFile(fullPath, 'utf8');
     console.log(`[AutoMigrate] Aplicando ${file}...`);
