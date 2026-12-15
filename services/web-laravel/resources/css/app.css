@@ -50,6 +50,7 @@
         background-color: var(--color-light-surface-ivory);
         color: var(--color-light-on-surface);
         font-family: var(--font-body);
+        overflow-x: clip;
     }
     h1, h2, h3, .font-display, .font-headline, .font-title {
         font-family: var(--font-display);
@@ -59,4 +60,12 @@
 .leaflet-container {
     font-family: var(--font-body);
     z-index: 1;
+}
+
+.no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
 }

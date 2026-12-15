@@ -12,11 +12,11 @@
 @endsection
 
 @section('content')
-<div class="w-full max-w-[1280px] mx-auto px-4 lg:px-6 py-6 flex flex-col gap-5">
-    <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-            <h1 class="font-headline text-2xl font-bold text-azul-caribe">Gestión de Administradores</h1>
-            <p class="text-sm text-light-on-surface-variant">Agrega nuevos operadores y administra accesos a Central TripeaGo</p>
+<div class="w-full max-w-[1280px] mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-6 flex flex-col gap-4 sm:gap-5">
+    <div class="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div class="min-w-0">
+            <h1 class="font-headline text-xl sm:text-2xl font-bold text-azul-caribe leading-tight">Gestión de Administradores</h1>
+            <p class="text-xs sm:text-sm text-light-on-surface-variant mt-0.5">Agrega nuevos operadores y administra accesos a Central TripeaGo</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -46,7 +46,7 @@
                 <input type="hidden" name="avatar_url" id="new-admin-avatar-input" value="{{ old('avatar_url', '') }}">
 
                 <!-- Selector de Foto desde dispositivo o Avatar físico para el nuevo administrador -->
-                <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-aqua-tint/60 border border-aqua-splash">
+                <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-aqua-tint/60 border border-aqua-splash">
                     <div class="flex items-center gap-3 min-w-0">
                         <div class="w-12 h-12 rounded-full border-2 border-blanco bg-light-surface shadow-xs overflow-hidden flex items-center justify-center shrink-0">
                             <img id="new-admin-avatar-img" src="{{ old('avatar_url', '') }}" alt="Avatar admin"
@@ -110,14 +110,58 @@
         </section>
 
         <!-- Columna derecha (Figma 10f): Equipo Administrador -->
-        <section class="lg:col-span-7 bg-light-surface border border-light-outline-variant rounded-2xl p-5 lg:p-6 shadow-xs flex flex-col gap-4">
-            <header class="flex items-center justify-between border-b border-light-outline-variant pb-3">
+        <section class="lg:col-span-7 bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 lg:p-6 shadow-xs flex flex-col gap-4">
+            <header class="flex flex-wrap items-center justify-between gap-2 border-b border-light-outline-variant pb-3">
                 <h2 class="font-headline font-bold text-base text-azul-caribe uppercase tracking-wide">Equipo Administrador</h2>
-                <span class="text-xs font-semibold text-light-on-surface-variant">Acceso Central TripeaGo</span>
+                <span class="text-xs font-semibold text-light-on-surface-variant shrink-0">Acceso Central TripeaGo</span>
             </header>
 
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-sm">
+            <!-- Vista móvil en tarjetas -->
+            <div class="md:hidden flex flex-col gap-3">
+                @foreach ($admins as $adm)
+                    @php
+                        $admIni = collect(explode(' ', trim($adm['full_name'])))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
+                    @endphp
+                    <article class="p-3.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant flex flex-col gap-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-10 h-10 rounded-full bg-aqua-tint border border-aqua-splash flex items-center justify-center text-xs font-bold text-azul-caribe shrink-0 overflow-hidden">
+                                    @if (!empty($adm['avatar_url']))
+                                        <img src="{{ $adm['avatar_url'] }}" alt="{{ $adm['full_name'] }}" class="w-full h-full object-cover">
+                                    @else
+                                        <span>{{ $admIni }}</span>
+                                    @endif
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="font-semibold text-azul-caribe text-sm break-words">{{ $adm['full_name'] }}</p>
+                                    <p class="text-xs text-light-on-surface-variant break-all">{{ $adm['email'] }}</p>
+                                </div>
+                            </div>
+                            <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 {{ $adm['is_active'] ? 'bg-aqua-soft text-aqua-deep' : 'bg-amarillo-soft text-error' }}">
+                                {{ $adm['is_active'] ? 'Activo' : 'Inactivo' }}
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant text-xs">
+                            <span class="text-light-on-surface-variant tabular-nums">Tel: <strong class="text-light-on-surface">{{ $adm['phone'] ?? 'S/T' }}</strong></span>
+                            @if ($adm['id'] === ($user['id'] ?? ''))
+                                <span class="font-semibold text-light-on-surface-variant">Sesión actual</span>
+                            @else
+                                <form method="POST" action="{{ route('admin.users.status', ['id' => $adm['id']]) }}">
+                                    @csrf @method('PATCH')
+                                    <input type="hidden" name="is_active" value="{{ $adm['is_active'] ? '0' : '1' }}">
+                                    <button type="submit" class="px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer {{ $adm['is_active'] ? 'border border-error text-error bg-light-surface hover:bg-error hover:text-blanco' : 'bg-success text-on-success hover:bg-aqua-deep' }}">
+                                        {{ $adm['is_active'] ? 'Desactivar' : 'Activar' }}
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+
+            <!-- Vista escritorio/tablet en tabla -->
+            <div class="hidden md:block overflow-x-auto">
+                <table class="w-full min-w-[540px] text-left border-collapse text-sm">
                     <thead>
                         <tr class="border-b border-light-outline-variant text-light-on-surface-variant text-xs uppercase">
                             <th class="py-3 pr-3 font-semibold">Administrador</th>

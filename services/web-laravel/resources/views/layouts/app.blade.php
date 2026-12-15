@@ -387,19 +387,18 @@
 
         <!-- Barra superior Figma en Rojo GoTrip -->
         <header class="bg-rojo-cta text-blanco shadow-sm sticky top-0 z-30">
-            <div class="max-w-[1280px] mx-auto px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-4 lg:gap-6 min-w-0">
-                    <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 shrink-0">
-                        <img src="/images/logo-tripeago.png" alt="TripeaGo" class="h-10 w-auto object-contain drop-shadow-xs">
-                        @if ($role === 'admin')
-                            <span class="font-headline font-bold text-base text-white whitespace-nowrap">Admin</span>
-                        @elseif ($role === 'driver')
-                            <span class="font-headline font-bold text-base text-white whitespace-nowrap">Modo Chofer</span>
-                        @endif
-                    </a>
+            <div class="max-w-[1280px] mx-auto px-3 sm:px-4 lg:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <a href="{{ route('dashboard') }}" class="order-1 flex items-center gap-2 shrink-0">
+                    <img src="/images/logo-tripeago.png" alt="TripeaGo" class="h-8 sm:h-10 w-auto object-contain drop-shadow-xs">
+                    @if ($role === 'admin')
+                        <span class="font-headline font-bold text-sm sm:text-base text-white whitespace-nowrap">Admin</span>
+                    @elseif ($role === 'driver')
+                        <span class="font-headline font-bold text-sm sm:text-base text-white whitespace-nowrap">Modo Chofer</span>
+                    @endif
+                </a>
 
-                    <!-- Menú de opciones fiel a Figma por rol -->
-                    <nav aria-label="Navegación principal" class="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5 text-[13px] font-semibold">
+                <!-- Menú de opciones fiel a Figma por rol -->
+                <nav aria-label="Navegación principal" class="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0 text-xs sm:text-[13px] font-semibold">
                         @if ($role === 'passenger')
                             <a href="{{ route('passenger.dashboard') }}"
                                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors {{ request()->routeIs('passenger.dashboard') ? 'bg-light-surface text-rojo-cta' : 'text-blanco hover:bg-error' }}">
@@ -467,10 +466,9 @@
                             </a>
                         @endif
                     </nav>
-                </div>
 
                 <!-- Controles derechos: ficha usuario + salir -->
-                <div class="flex items-center gap-2.5 shrink-0">
+                <div class="order-2 lg:order-3 flex items-center gap-2 shrink-0">
                     @yield('header-extra')
                     <button type="button"
                             onclick="window.tripeagoOpenAvatarStudio({ mode: 'self' })"
@@ -548,7 +546,7 @@
 
     @if (session('user'))
         @include('partials.avatar-studio')
-        <div id="tripeago-session-toast" role="alert" class="hidden fixed top-16 right-4 z-50 max-w-md rounded-2xl border-2 px-4 py-3 shadow-xl text-sm flex items-start gap-3">
+        <div id="tripeago-session-toast" role="alert" class="hidden fixed top-16 left-4 right-4 sm:left-auto sm:right-4 z-50 sm:max-w-md rounded-2xl border-2 px-4 py-3 shadow-xl text-sm flex items-start gap-3">
             <span id="tripeago-session-toast-icon" class="material-symbols-outlined text-[24px] shrink-0">gpp_maybe</span>
             <div class="flex-1 space-y-1">
                 <p id="tripeago-session-toast-title" class="font-title font-bold text-sm"></p>
@@ -568,7 +566,7 @@
                     const msgEl = document.getElementById('tripeago-session-toast-msg');
                     if (!box || !titleEl || !msgEl) return;
 
-                    box.className = 'fixed top-16 right-4 z-50 max-w-md rounded-2xl border-2 px-4 py-3 shadow-xl text-sm flex items-start gap-3 ' +
+                    box.className = 'fixed top-16 left-4 right-4 sm:left-auto sm:right-4 z-50 sm:max-w-md rounded-2xl border-2 px-4 py-3 shadow-xl text-sm flex items-start gap-3 ' +
                         (isRevoked
                             ? 'bg-rojo-cta border-blanco text-blanco'
                             : 'bg-amarillo-soft border-rojo-gotrip text-light-on-surface');

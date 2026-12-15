@@ -15,20 +15,20 @@
 @endsection
 
 @section('content')
-<div class="w-full max-w-[1280px] mx-auto px-4 lg:px-6 py-6 flex flex-col gap-5">
-    <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-            <h1 class="font-headline text-2xl font-bold text-azul-caribe">Gestión de Conductores</h1>
-            <p class="text-sm text-light-on-surface-variant">Validación de documentos, registro de nuevos choferes y aprobación de flota (CU-15)</p>
+<div class="w-full max-w-[1280px] mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-6 flex flex-col gap-4 sm:gap-5">
+    <div class="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div class="min-w-0">
+            <h1 class="font-headline text-xl sm:text-2xl font-bold text-azul-caribe leading-tight">Gestión de Conductores</h1>
+            <p class="text-xs sm:text-sm text-light-on-surface-variant mt-0.5">Validación de documentos, registro de nuevos choferes y aprobación de flota (CU-15)</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5">
-            <div class="relative flex items-center">
+        <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <div class="relative flex items-center flex-1 sm:flex-initial">
                 <span class="material-symbols-outlined absolute left-3 text-light-on-surface-variant text-[18px]">search</span>
                 <input type="search" oninput="filterDrivers(this.value)" placeholder="Buscar chofer o placa..."
-                       class="pl-9 pr-4 py-2 rounded-full bg-light-surface border border-light-outline-variant text-sm focus:border-azul-caribe focus:outline-none">
+                       class="w-full sm:w-56 pl-9 pr-4 py-2 rounded-full bg-light-surface border border-light-outline-variant text-sm focus:border-azul-caribe focus:outline-none">
             </div>
             <button type="button" onclick="toggleAddDriverBox()"
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-rojo-cta hover:bg-rojo-gotrip text-blanco text-xs font-bold shadow-xs cursor-pointer">
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-rojo-cta hover:bg-rojo-gotrip text-blanco text-xs font-bold shadow-xs cursor-pointer shrink-0">
                 <span class="material-symbols-outlined text-[18px]">person_add</span>
                 <span>Agregar Conductor</span>
             </button>
@@ -190,46 +190,46 @@
     </section>
 
     <!-- KPIs (Figma 10c) -->
-    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between">
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
                 <span class="text-[13px] font-semibold text-light-on-surface-variant">Conductores activos</span>
-                <span class="material-symbols-outlined text-success text-[22px]">verified</span>
+                <span class="material-symbols-outlined text-success text-[22px] shrink-0">verified</span>
             </div>
-            <div class="flex items-baseline justify-between">
-                <span class="font-display text-4xl font-extrabold text-azul-caribe tabular-nums">{{ $approvedDrivers->count() }}</span>
+            <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span class="font-display text-3xl sm:text-4xl font-extrabold text-azul-caribe tabular-nums">{{ $approvedDrivers->count() }}</span>
                 <span class="text-xs text-light-on-surface-variant">{{ $approvedDrivers->where('is_online', true)->count() }} en línea ahora</span>
             </div>
         </article>
 
-        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between">
+        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
                 <span class="text-[13px] font-semibold text-light-on-surface-variant">Solicitudes por aprobar</span>
-                <span class="material-symbols-outlined text-on-warning text-[22px]">pending_actions</span>
+                <span class="material-symbols-outlined text-on-warning text-[22px] shrink-0">pending_actions</span>
             </div>
-            <div class="flex items-baseline justify-between">
-                <span class="font-display text-4xl font-extrabold text-azul-caribe tabular-nums">{{ $pendingDrivers->count() }}</span>
+            <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span class="font-display text-3xl sm:text-4xl font-extrabold text-azul-caribe tabular-nums">{{ $pendingDrivers->count() }}</span>
                 <span class="text-xs font-semibold text-azul-caribe">Revisión documental</span>
             </div>
         </article>
 
-        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between">
+        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
                 <span class="text-[13px] font-semibold text-light-on-surface-variant">Rechazados / Pausados</span>
-                <span class="material-symbols-outlined text-error text-[22px]">event_busy</span>
+                <span class="material-symbols-outlined text-error text-[22px] shrink-0">event_busy</span>
             </div>
-            <div class="flex items-baseline justify-between">
-                <span class="font-display text-4xl font-extrabold text-error tabular-nums">{{ $rejectedDrivers->count() }}</span>
+            <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span class="font-display text-3xl sm:text-4xl font-extrabold text-error tabular-nums">{{ $rejectedDrivers->count() }}</span>
                 <span class="text-xs font-semibold text-error">Inhabilitados</span>
             </div>
         </article>
     </section>
 
     <!-- Solicitudes pendientes de aprobación (Figma 10c) -->
-    <section class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 lg:p-6 shadow-xs flex flex-col gap-4">
-        <header class="flex items-center justify-between border-b border-light-outline-variant pb-3">
+    <section class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 lg:p-6 shadow-xs flex flex-col gap-4">
+        <header class="flex flex-wrap items-center justify-between gap-2 border-b border-light-outline-variant pb-3">
             <h2 class="font-title font-bold text-base text-azul-caribe">Solicitudes pendientes de aprobación</h2>
-            <span class="px-3 py-0.5 rounded-full bg-amarillo-soft text-on-warning text-xs font-bold tabular-nums">{{ $pendingDrivers->count() }} pendientes</span>
+            <span class="px-3 py-0.5 rounded-full bg-amarillo-soft text-on-warning text-xs font-bold tabular-nums shrink-0">{{ $pendingDrivers->count() }} pendientes</span>
         </header>
 
         @if ($pendingDrivers->isEmpty())
@@ -237,9 +237,9 @@
         @else
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 @foreach ($pendingDrivers as $d)
-                    <article class="p-4 rounded-2xl bg-light-surface-ivory border border-light-outline-variant flex flex-col gap-3">
+                    <article class="p-4 rounded-2xl bg-light-surface-ivory border border-light-outline-variant flex flex-col gap-3 min-w-0">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex items-center gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
                                 <div class="w-11 h-11 rounded-full bg-aqua-tint border border-aqua-splash flex items-center justify-center text-xs font-bold text-azul-caribe shrink-0 overflow-hidden">
                                     @if (!empty($d['avatar_url']))
                                         <img src="{{ $d['avatar_url'] }}" alt="{{ $d['full_name'] }}" class="w-full h-full object-cover">
@@ -247,9 +247,9 @@
                                         <span>{{ collect(explode(' ', trim($d['full_name'])))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('') }}</span>
                                     @endif
                                 </div>
-                                <div>
-                                    <p class="font-bold text-base text-azul-caribe">{{ $d['full_name'] }}</p>
-                                    <p class="text-xs text-light-on-surface-variant tabular-nums">Lic. {{ $d['license_number'] }} • {{ $d['plate'] ? "Placa {$d['plate']}" : 'Sin vehículo registrado' }}</p>
+                                <div class="min-w-0">
+                                    <p class="font-bold text-base text-azul-caribe break-words">{{ $d['full_name'] }}</p>
+                                    <p class="text-xs text-light-on-surface-variant tabular-nums break-words">Lic. {{ $d['license_number'] }} • {{ $d['plate'] ? "Placa {$d['plate']}" : 'Sin vehículo registrado' }}</p>
                                 </div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
@@ -270,8 +270,8 @@
                                 <span class="material-symbols-outlined text-[14px] text-success">check_circle</span>
                                 Licencia registrada
                             </span>
-                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-aqua-tint border border-aqua-splash text-[11px] font-semibold text-azul-caribe">
-                                <span class="material-symbols-outlined text-[14px] text-success">mail</span>
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-aqua-tint border border-aqua-splash text-[11px] font-semibold text-azul-caribe break-all">
+                                <span class="material-symbols-outlined text-[14px] text-success shrink-0">mail</span>
                                 {{ $d['email'] }}
                             </span>
                         </div>
@@ -282,14 +282,74 @@
     </section>
 
     <!-- Conductores habilitados y flota completa -->
-    <section class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 lg:p-6 shadow-xs flex flex-col gap-4">
-        <header class="flex items-center justify-between border-b border-light-outline-variant pb-3">
+    <section class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 lg:p-6 shadow-xs flex flex-col gap-4">
+        <header class="flex flex-wrap items-center justify-between gap-2 border-b border-light-outline-variant pb-3">
             <h2 class="font-title font-bold text-base text-azul-caribe">Flota registrada</h2>
-            <span class="text-xs font-semibold text-light-on-surface-variant">{{ $allDrivers->count() }} conductores</span>
+            <span class="text-xs font-semibold text-light-on-surface-variant shrink-0">{{ $allDrivers->count() }} conductores</span>
         </header>
 
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-sm">
+        <!-- Vista móvil en tarjetas -->
+        <div class="md:hidden flex flex-col gap-3">
+            @forelse ($allDrivers as $d)
+                @php
+                    $ini = collect(explode(' ', trim($d['full_name'])))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
+                @endphp
+                <article class="drv-row p-3.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant flex flex-col gap-2.5"
+                         data-search="{{ strtolower($d['full_name'].' '.$d['license_number'].' '.($d['plate'] ?? '')) }}">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-10 h-10 rounded-full bg-aqua-tint border border-aqua-splash flex items-center justify-center text-xs font-bold text-azul-caribe shrink-0 overflow-hidden">
+                                @if (!empty($d['avatar_url']))
+                                    <img src="{{ $d['avatar_url'] }}" alt="{{ $d['full_name'] }}" class="w-full h-full object-cover">
+                                @else
+                                    <span>{{ $ini }}</span>
+                                @endif
+                            </div>
+                            <div class="min-w-0">
+                                <p class="font-semibold text-azul-caribe text-sm break-words">{{ $d['full_name'] }}</p>
+                                <p class="text-xs text-light-on-surface-variant tabular-nums break-words">{{ $d['license_number'] }}</p>
+                            </div>
+                        </div>
+                        <div class="shrink-0">
+                            @if ($d['approval_status'] === 'approved')
+                                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {{ $d['is_online'] ? 'bg-aqua-soft text-aqua-deep' : 'bg-light-surface-container text-azul-caribe' }}">
+                                    {{ $d['is_online'] ? 'En línea' : 'Aprobado' }}
+                                </span>
+                            @elseif ($d['approval_status'] === 'pending')
+                                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amarillo-sol text-on-warning">Pendiente</span>
+                            @else
+                                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amarillo-soft text-error">Rechazado</span>
+                            @endif
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-light-on-surface pt-2 border-t border-light-outline-variant">
+                        <span class="break-words">{{ $d['plate'] ? "{$d['brand']} {$d['model']} • {$d['plate']}" : 'Sin vehículo' }}</span>
+                        <span class="font-semibold text-azul-caribe tabular-nums shrink-0">{{ number_format((float) $d['rating_avg'], 2) }} ★ ({{ $d['rating_count'] }})</span>
+                    </div>
+                    <div class="flex justify-end">
+                        @if ($d['approval_status'] !== 'approved')
+                            <form method="POST" action="{{ route('admin.drivers.approval', ['id' => $d['user_id']]) }}">
+                                @csrf @method('PATCH')
+                                <input type="hidden" name="approval_status" value="approved">
+                                <button type="submit" class="px-4 py-1.5 rounded-full bg-success text-on-success text-xs font-bold cursor-pointer">¡Aprobar!</button>
+                            </form>
+                        @else
+                            <form method="POST" action="{{ route('admin.drivers.approval', ['id' => $d['user_id']]) }}">
+                                @csrf @method('PATCH')
+                                <input type="hidden" name="approval_status" value="rejected">
+                                <button type="submit" class="px-4 py-1.5 rounded-full border border-error text-error text-xs font-semibold hover:bg-error hover:text-blanco cursor-pointer">Suspender</button>
+                            </form>
+                        @endif
+                    </div>
+                </article>
+            @empty
+                <p class="py-6 text-center text-sm text-light-on-surface-variant">Sin conductores registrados.</p>
+            @endforelse
+        </div>
+
+        <!-- Vista escritorio/tablet en tabla -->
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full min-w-[680px] text-left border-collapse text-sm">
                 <thead>
                     <tr class="border-b border-light-outline-variant text-light-on-surface-variant text-xs uppercase">
                         <th class="py-3 pr-3 font-semibold">Conductor</th>

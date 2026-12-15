@@ -8,11 +8,11 @@
 @endsection
 
 @section('content')
-<div class="w-full max-w-[1280px] mx-auto px-4 lg:px-6 py-6 flex flex-col gap-5">
-    <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-            <h1 class="font-headline text-2xl font-bold text-azul-caribe">Tasa de Cálculo y Tarifas</h1>
-            <p class="text-sm text-light-on-surface-variant">Configura la tarifa mínima base y el cobro por kilómetros y metros recorridos</p>
+<div class="w-full max-w-[1280px] mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-6 flex flex-col gap-4 sm:gap-5">
+    <div class="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div class="min-w-0">
+            <h1 class="font-headline text-xl sm:text-2xl font-bold text-azul-caribe leading-tight">Tasa de Cálculo y Tarifas</h1>
+            <p class="text-xs sm:text-sm text-light-on-surface-variant mt-0.5">Configura la tarifa mínima base y el cobro por kilómetros y metros recorridos</p>
         </div>
 
         <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-aqua-soft text-aqua-deep text-[13px] font-semibold">
@@ -181,13 +181,13 @@
 
         <!-- Columna derecha: Simulador en vivo + Tabla de categorías -->
         <div class="lg:col-span-6 flex flex-col gap-6">
-            <section class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 lg:p-6 shadow-sm flex flex-col gap-4">
-                <header class="flex items-center justify-between gap-2 border-b border-light-outline-variant pb-2">
-                    <div class="flex items-center gap-2">
-                        <span class="material-symbols-outlined text-[22px] text-rojo-cta">speed</span>
+            <section class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 lg:p-6 shadow-sm flex flex-col gap-4">
+                <header class="flex flex-wrap items-center justify-between gap-2 border-b border-light-outline-variant pb-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="material-symbols-outlined text-[22px] text-rojo-cta shrink-0">speed</span>
                         <h2 class="font-headline text-base font-bold text-azul-caribe uppercase tracking-wide">Simulador por Km y Metros</h2>
                     </div>
-                    <span id="sim-total-m" class="px-3 py-1 rounded-full bg-aqua-soft text-aqua-deep text-[11px] font-bold tabular-nums">4,800 m totales</span>
+                    <span id="sim-total-m" class="px-3 py-1 rounded-full bg-aqua-soft text-aqua-deep text-[11px] font-bold tabular-nums shrink-0">4,800 m totales</span>
                 </header>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -205,39 +205,39 @@
                 </div>
 
                 <div class="p-4 rounded-xl bg-aqua-tint border border-aqua-splash flex flex-col gap-2">
-                    <div class="flex items-center justify-between gap-2 text-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
                         <span class="text-light-on-surface">Tarifa mínima base</span>
-                        <span id="sim-desglose-base" class="font-semibold text-azul-caribe tabular-nums">$2.00</span>
+                        <span id="sim-desglose-base" class="font-semibold text-azul-caribe tabular-nums whitespace-nowrap">$2.00</span>
                     </div>
-                    <div class="flex items-center justify-between gap-2 text-sm">
-                        <span id="sim-extra-label" class="text-light-on-surface">Excedente (3,800 m × $0.00085/m)</span>
-                        <span id="sim-desglose-extra" class="font-semibold text-azul-caribe tabular-nums">$3.23</span>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <span id="sim-extra-label" class="text-light-on-surface break-words">Excedente (3,800 m × $0.00085/m)</span>
+                        <span id="sim-desglose-extra" class="font-semibold text-azul-caribe tabular-nums whitespace-nowrap">$3.23</span>
                     </div>
-                    <div class="pt-2 border-t border-aqua-splash flex items-center justify-between gap-2">
-                        <div>
+                    <div class="pt-2 border-t border-aqua-splash flex flex-wrap items-center justify-between gap-2">
+                        <div class="min-w-0">
                             <p class="text-[13px] font-semibold text-aqua-deep">Total estimado a cobrar</p>
                             <p id="sim-total-bs" class="text-[11px] text-light-on-surface-variant tabular-nums">Equivalente: Bs. 245,81</p>
                         </div>
-                        <span id="sim-total-usd" class="font-headline text-2xl font-bold text-rojo-cta tabular-nums">$5.23</span>
+                        <span id="sim-total-usd" class="font-headline text-2xl font-bold text-rojo-cta tabular-nums whitespace-nowrap">$5.23</span>
                     </div>
                 </div>
             </section>
 
             <!-- Tabla resumen por categoría -->
-            <section class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 lg:p-6 shadow-sm flex flex-col gap-4">
-                <header class="flex items-center justify-between border-b border-light-outline-variant pb-2">
+            <section class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 lg:p-6 shadow-sm flex flex-col gap-4">
+                <header class="flex flex-wrap items-center justify-between gap-2 border-b border-light-outline-variant pb-2">
                     <h2 class="font-headline text-base font-bold text-azul-caribe uppercase tracking-wide">Tarifas Activas por Categoría</h2>
                 </header>
 
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
+                    <table class="w-full min-w-[380px] text-left border-collapse">
                         <thead>
                             <tr class="border-b border-light-outline-variant text-[11px] font-semibold text-light-on-surface-variant uppercase">
-                                <th class="py-2 pr-3">Categoría</th>
-                                <th class="py-2 px-3">Mínima</th>
-                                <th class="hidden sm:table-cell py-2 px-3">Base (m)</th>
-                                <th class="py-2 px-3">$/km</th>
-                                <th class="py-2 pl-3">$/metro</th>
+                                <th class="py-2 pr-3 whitespace-nowrap">Categoría</th>
+                                <th class="py-2 px-3 whitespace-nowrap">Mínima</th>
+                                <th class="hidden sm:table-cell py-2 px-3 whitespace-nowrap">Base (m)</th>
+                                <th class="py-2 px-3 whitespace-nowrap">$/km</th>
+                                <th class="py-2 pl-3 whitespace-nowrap">$/metro</th>
                             </tr>
                         </thead>
                         <tbody id="tarifas-table-body" class="divide-y divide-light-outline-variant text-sm"></tbody>
@@ -320,11 +320,11 @@
             const rowClass = k === activeCat ? 'bg-aqua-tint' : '';
             const baseVal = Number(item.base_m ?? item.baseM ?? 1000);
             return `<tr class="${rowClass} cursor-pointer hover:bg-aqua-tint/60" onclick="window.__selectTariffCat('${k}')">
-                <td class="py-3 pr-3 font-semibold text-azul-caribe">${item.name}</td>
-                <td class="py-3 px-3 text-light-on-surface tabular-nums">$${Number(item.minima).toFixed(2)}</td>
-                <td class="hidden sm:table-cell py-3 px-3 text-light-on-surface tabular-nums">${Math.round(baseVal).toLocaleString('en-US')} m</td>
-                <td class="py-3 px-3 text-light-on-surface tabular-nums">$${Number(item.km).toFixed(2)}</td>
-                <td class="py-3 pl-3 text-light-on-surface tabular-nums">$${Number(item.metro).toFixed(5)}</td>
+                <td class="py-3 pr-3 font-semibold text-azul-caribe whitespace-nowrap">${item.name}</td>
+                <td class="py-3 px-3 text-light-on-surface tabular-nums whitespace-nowrap">$${Number(item.minima).toFixed(2)}</td>
+                <td class="hidden sm:table-cell py-3 px-3 text-light-on-surface tabular-nums whitespace-nowrap">${Math.round(baseVal).toLocaleString('en-US')} m</td>
+                <td class="py-3 px-3 text-light-on-surface tabular-nums whitespace-nowrap">$${Number(item.km).toFixed(2)}</td>
+                <td class="py-3 pl-3 text-light-on-surface tabular-nums whitespace-nowrap">$${Number(item.metro).toFixed(5)}</td>
             </tr>`;
         }).join('');
     }

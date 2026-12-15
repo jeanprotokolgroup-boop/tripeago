@@ -16,17 +16,17 @@
 @endsection
 
 @section('content')
-<div class="w-full max-w-[1280px] mx-auto px-4 lg:px-6 py-6 flex flex-col gap-5">
+<div class="w-full max-w-[1280px] mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-6 flex flex-col gap-4 sm:gap-5">
     <!-- Encabezado de página (Figma 10._central_gotrip_admin) -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <h1 class="font-headline text-2xl font-bold text-azul-caribe">Central TripeaGo — Control y Telemetría</h1>
-            <p class="text-sm text-light-on-surface-variant">Monitoreo GPS al pelo • Alta Vista, Puerto Ordaz, Edo. Bolívar</p>
+        <div class="min-w-0">
+            <h1 class="font-headline text-xl sm:text-2xl font-bold text-azul-caribe leading-tight">Central TripeaGo — Control y Telemetría</h1>
+            <p class="text-xs sm:text-sm text-light-on-surface-variant mt-0.5">Monitoreo GPS al pelo • Alta Vista, Puerto Ordaz, Edo. Bolívar</p>
         </div>
 
-        <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-aqua-soft text-aqua-deep">
+        <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-aqua-soft text-aqua-deep max-w-full">
             <span class="w-2.5 h-2.5 rounded-full bg-success shrink-0"></span>
-            <span id="admin-wss-status" class="text-[13px] font-semibold whitespace-nowrap">Socket.IO al pelo (conectando...)</span>
+            <span id="admin-wss-status" class="text-xs sm:text-[13px] font-semibold">Socket.IO al pelo (conectando...)</span>
         </div>
     </div>
 
@@ -54,41 +54,41 @@
     </div>
 
     <!-- Tarjetas KPI fieles a Figma 10 -->
-    <section class="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between">
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 items-stretch">
+        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
                 <span class="text-[13px] font-semibold text-light-on-surface-variant">Viajes rodando</span>
-                <span class="material-symbols-outlined text-rojo-gotrip text-[22px]">route</span>
+                <span class="material-symbols-outlined text-rojo-gotrip text-[22px] shrink-0">route</span>
             </div>
-            <div class="flex items-baseline justify-between gap-2">
-                <span class="font-display text-4xl font-extrabold text-azul-caribe tabular-nums">{{ $tripMetrics['active_trips'] ?? count($activeTrips) }}</span>
-                <span class="text-[13px] font-semibold text-success tabular-nums">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span class="font-display text-3xl sm:text-4xl font-extrabold text-azul-caribe tabular-nums">{{ $tripMetrics['active_trips'] ?? count($activeTrips) }}</span>
+                <span class="text-xs sm:text-[13px] font-semibold text-success tabular-nums leading-snug">
                     {{ $tripMetrics['in_progress_trips'] ?? 0 }} en ruta • {{ $tripMetrics['completed_trips'] ?? 0 }} listos
                 </span>
             </div>
         </article>
 
-        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between">
+        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
                 <span class="text-[13px] font-semibold text-light-on-surface-variant">Panas en la calle</span>
-                <span class="material-symbols-outlined text-success text-[22px]">directions_car</span>
+                <span class="material-symbols-outlined text-success text-[22px] shrink-0">directions_car</span>
             </div>
-            <div class="flex items-baseline justify-between gap-2">
-                <span class="font-display text-4xl font-extrabold text-azul-caribe tabular-nums">{{ $driverMetrics['online_drivers'] ?? 0 }}</span>
-                <span class="text-xs text-light-on-surface-variant tabular-nums">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span class="font-display text-3xl sm:text-4xl font-extrabold text-azul-caribe tabular-nums">{{ $driverMetrics['online_drivers'] ?? 0 }}</span>
+                <span class="text-xs text-light-on-surface-variant tabular-nums leading-snug">
                     {{ $driverMetrics['approved_drivers'] ?? 0 }} aprobados • {{ $driverMetrics['pending_drivers'] ?? 0 }} pendientes
                 </span>
             </div>
         </article>
 
-        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between">
+        <article class="bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
                 <span class="text-[13px] font-semibold text-light-on-surface-variant">Alertas activas</span>
-                <span class="material-symbols-outlined text-error text-[22px]">warning</span>
+                <span class="material-symbols-outlined text-error text-[22px] shrink-0">warning</span>
             </div>
-            <div class="flex items-baseline justify-between gap-2">
-                <span id="admin-kpi-alert-counter" class="font-display text-4xl font-extrabold text-error tabular-nums">{{ ($alertMetrics['total_alerts'] ?? count($alerts)) + $pendingDrivers->count() }}</span>
-                <span class="text-[13px] font-semibold text-error tabular-nums">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span id="admin-kpi-alert-counter" class="font-display text-3xl sm:text-4xl font-extrabold text-error tabular-nums">{{ ($alertMetrics['total_alerts'] ?? count($alerts)) + $pendingDrivers->count() }}</span>
+                <span class="text-xs sm:text-[13px] font-semibold text-error tabular-nums leading-snug">
                     <span id="admin-kpi-pending-count">{{ $pendingDrivers->count() }}</span> por aprobar • {{ $alertMetrics['speeding_alerts'] ?? 0 }} pata al fondo • {{ $alertMetrics['signal_loss_alerts'] ?? 0 }} sin GPS
                 </span>
             </div>
@@ -116,14 +116,14 @@
         </article>
 
         <!-- Tabla Vueltas en monitoreo (CU-16) -->
-        <article id="viajes" class="scroll-mt-24 lg:col-span-5 bg-light-surface border border-light-outline-variant rounded-2xl p-4 shadow-xs flex flex-col gap-3">
-            <header class="flex items-center justify-between">
+        <article id="viajes" class="scroll-mt-24 lg:col-span-5 bg-light-surface border border-light-outline-variant rounded-2xl p-4 shadow-xs flex flex-col gap-3 min-w-0">
+            <header class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="font-title font-bold text-base text-azul-caribe">Vueltas en monitoreo</h2>
                 <span class="text-[11px] font-semibold text-light-on-surface-variant">WSS cada 3–5 s</span>
             </header>
 
             <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-xs">
+                <table class="w-full min-w-[460px] text-left border-collapse text-xs">
                     <thead>
                         <tr class="border-b border-light-outline-variant text-light-on-surface-variant">
                             <th class="py-2 pr-2 font-semibold">Viaje</th>
@@ -162,20 +162,20 @@
     <!-- Sección inferior Figma 10: Alertas recientes (CU-17) + Panas por aprobar (CU-15) -->
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
         <!-- Alertas recientes (trip_events) -->
-        <article id="alertas" class="scroll-mt-24 bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col gap-3">
-            <header class="flex items-center justify-between">
+        <article id="alertas" class="scroll-mt-24 bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col gap-3 min-w-0">
+            <header class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="font-title font-bold text-base text-azul-caribe">Alertas recientes (trip_events)</h2>
-                <span class="text-xs font-bold text-error tabular-nums"><span id="admin-feed-alert-counter">{{ count($alerts) + $pendingDrivers->count() }}</span> registradas</span>
+                <span class="text-xs font-bold text-error tabular-nums shrink-0"><span id="admin-feed-alert-counter">{{ count($alerts) + $pendingDrivers->count() }}</span> registradas</span>
             </header>
 
             <div id="admin-alerts-feed" class="flex flex-col gap-2.5 max-h-[340px] overflow-y-auto">
                 @foreach ($pendingDrivers as $pd)
-                    <div class="p-3.5 rounded-xl bg-amarillo-soft border border-amarillo-sol flex items-center justify-between gap-3">
+                    <div class="p-3.5 rounded-xl bg-amarillo-soft border border-amarillo-sol flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5">
                         <div class="min-w-0">
-                            <p class="text-[13px] font-bold text-on-warning truncate">
+                            <p class="text-[13px] font-bold text-on-warning break-words">
                                 Documentación / Actualización • {{ $pd['full_name'] }}
                             </p>
-                            <p class="text-xs text-light-on-surface">
+                            <p class="text-xs text-light-on-surface break-words">
                                 Lic. {{ $pd['license_number'] }} • {{ $pd['plate'] ? "{$pd['brand']} {$pd['model']} ({$pd['plate']} - {$pd['category']})" : 'Sin vehículo' }}
                             </p>
                         </div>
@@ -186,12 +186,12 @@
                 @endforeach
 
                 @forelse ($alerts as $al)
-                    <div class="p-3.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant flex items-center justify-between gap-3">
+                    <div class="p-3.5 rounded-xl bg-light-surface-ivory border border-light-outline-variant flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5">
                         <div class="min-w-0">
-                            <p class="text-[13px] font-semibold text-azul-caribe tabular-nums truncate">
+                            <p class="text-[13px] font-semibold text-azul-caribe tabular-nums break-words">
                                 #TG-{{ strtoupper(substr($al['trip_id'] ?? '', 0, 4)) }} • {{ $al['driver_name'] ?? 'Conductor' }}
                             </p>
-                            <p class="text-xs text-light-on-surface-variant">{{ $al['message'] }}</p>
+                            <p class="text-xs text-light-on-surface-variant break-words">{{ $al['message'] }}</p>
                         </div>
                         <span class="px-2.5 py-1 rounded-full bg-amarillo-soft text-error text-[11px] font-bold whitespace-nowrap shrink-0">
                             {{ $al['event_type'] }}
@@ -206,10 +206,10 @@
         </article>
 
         <!-- Panas por aprobar (CU-15) -->
-        <article id="conductores" class="scroll-mt-24 bg-light-surface border border-light-outline-variant rounded-2xl p-5 shadow-xs flex flex-col gap-3">
-            <header class="flex items-center justify-between">
+        <article id="conductores" class="scroll-mt-24 bg-light-surface border border-light-outline-variant rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col gap-3 min-w-0">
+            <header class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="font-title font-bold text-base text-azul-caribe">Panas por aprobar</h2>
-                <a href="{{ route('admin.conductores') }}" class="text-xs font-semibold text-azul-caribe hover:underline tabular-nums"><span id="admin-pending-drivers-count">{{ $pendingDrivers->count() }}</span> pendientes • Ver todos →</a>
+                <a href="{{ route('admin.conductores') }}" class="text-xs font-semibold text-azul-caribe hover:underline tabular-nums shrink-0"><span id="admin-pending-drivers-count">{{ $pendingDrivers->count() }}</span> pendientes • Ver todos →</a>
             </header>
 
             <div id="admin-pending-drivers-list" class="flex flex-col gap-2.5 max-h-[340px] overflow-y-auto">
@@ -242,7 +242,7 @@
     </section>
 
     <!-- Toast flotante de alertas en vivo (llegada al destino / anomalías) -->
-    <div id="admin-live-toast" class="hidden fixed top-20 right-4 z-[600] max-w-sm bg-light-surface rounded-2xl p-4 shadow-xl border-2"></div>
+    <div id="admin-live-toast" class="hidden fixed top-20 left-4 right-4 sm:left-auto sm:right-4 z-[600] sm:max-w-sm bg-light-surface rounded-2xl p-4 shadow-xl border-2"></div>
 </div>
 @endsection
 
@@ -566,7 +566,7 @@ if (socketToken && typeof io !== 'undefined') {
             ? 'flag'
             : (variant === 'doc_review' ? 'assignment_late' : 'warning');
 
-        toast.className = `fixed top-20 right-4 z-[600] max-w-sm bg-light-surface rounded-2xl p-4 shadow-xl border-2 flex items-start gap-3 ${borderCls}`;
+        toast.className = `fixed top-20 left-4 right-4 sm:left-auto sm:right-4 z-[600] sm:max-w-sm bg-light-surface rounded-2xl p-4 shadow-xl border-2 flex items-start gap-3 ${borderCls}`;
         toast.innerHTML = `
             <span class="w-10 h-10 rounded-full ${iconBgCls} flex items-center justify-center shrink-0">
                 <span class="material-symbols-outlined text-[20px]">${iconName}</span>
@@ -685,10 +685,10 @@ if (socketToken && typeof io !== 'undefined') {
         const feed = document.getElementById('admin-alerts-feed');
         const card = document.createElement('div');
         card.className = isArrival
-            ? 'p-3.5 rounded-xl bg-aqua-tint border-2 border-success flex items-center justify-between gap-3'
+            ? 'p-3.5 rounded-xl bg-aqua-tint border-2 border-success flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5'
             : (isDocReview
-                ? 'p-3.5 rounded-xl bg-amarillo-soft border-2 border-amarillo-sol flex items-center justify-between gap-3'
-                : 'p-3.5 rounded-xl bg-amarillo-soft border border-rojo-gotrip flex items-center justify-between gap-3');
+                ? 'p-3.5 rounded-xl bg-amarillo-soft border-2 border-amarillo-sol flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5'
+                : 'p-3.5 rounded-xl bg-amarillo-soft border border-rojo-gotrip flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5');
 
         const headerText = isDocReview
             ? `Documentación / Actualización • ${escapeHtml(al.driver_name || 'Conductor')}`
@@ -700,8 +700,8 @@ if (socketToken && typeof io !== 'undefined') {
 
         card.innerHTML = `
             <div class="min-w-0">
-                <p class="text-[13px] font-bold text-azul-caribe tabular-nums">${headerText}</p>
-                <p class="text-xs text-light-on-surface">${escapeHtml(al.message)}</p>
+                <p class="text-[13px] font-bold text-azul-caribe tabular-nums break-words">${headerText}</p>
+                <p class="text-xs text-light-on-surface break-words">${escapeHtml(al.message)}</p>
             </div>
             ${badgeHtml}
         `;
